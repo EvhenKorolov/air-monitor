@@ -17,7 +17,15 @@ function civilMarkerContent(state,types,now=Date.now()){
  const entries=civilReasonBadges(state,now);
  if(!entries.length)entries.push({type:state?.status==='ended'?'clear':state?.status==='active'?'general':'unknown',previous:false});
  const el=document.createElement('span');el.className='civil-badge-group';
- for(const item of entries){const t=types[item.type]||types.general,b=document.createElement('span');b.className='civil-status-badge'+(item.previous?' previous-reason':'');b.style.setProperty('--status-color',t.color);b.textContent=t.icon;b.title=(item.previous?'Раніше зазначено: ':'')+t.label;el.append(b)}
+ for(const item of entries){
+  const t=types[item.type]||types.general,b=document.createElement('span');
+  b.className='civil-status-badge'+(item.previous?' previous-reason':'');
+  b.style.setProperty('--status-color',t.color);
+  b.title=(item.previous?'Раніше зазначено: ':'')+t.label;
+  if(typeof window.AIR_MONITOR_ICON_NODE==='function')b.append(window.AIR_MONITOR_ICON_NODE(t.icon||item.type,t.label,'status-glyph'));
+  else b.textContent=t.icon||'';
+  el.append(b)
+ }
  return {el,width:32*entries.length+3*(entries.length-1),label:entries.map(x=>(x.previous?'Раніше зазначено (не підтверджено повторно): ':'')+(types[x.type]||types.general).label).join(' · ')};
 }
 function cleanAreaAdvisories(rows,states,districts,cities,now=Date.now()){

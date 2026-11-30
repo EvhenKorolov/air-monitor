@@ -43,7 +43,7 @@ class AlertSounds{
  }
  get ready(){return this.context?.state==='running'}
  render(){
-  this.button.textContent=this.enabled?'🔊 Звук: увімкнено':'🔇 Звук: вимкнено';
+  this.button.textContent=this.enabled?'Звук: увімкнено':'Звук: вимкнено';
   this.button.setAttribute('aria-pressed',String(this.enabled));
   this.unlockButton.hidden=!this.enabled||this.ready||this.unavailable;
   this.note.textContent=!this.enabled?'Звукові сповіщення вимкнено.':this.unavailable?'Звук недоступний у цьому браузері.':this.ready?'Звук активний у відкритому застосунку.': 'Звук увімкнено. Для відтворення торкніться екрана або натисніть «Активувати звук».';

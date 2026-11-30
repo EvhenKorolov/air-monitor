@@ -465,3 +465,27 @@ body{padding-bottom:calc(var(--sheet-peek) + var(--sheet-bottom) + 24px)}
 #sound-unlock[hidden]{display:none!important}#sound-unlock{width:100%;font-size:12px} #sound-note{line-height:1.4}
 
 
+
+
+.air-icon{display:inline-flex;align-items:center;justify-content:center;width:1.15em;height:1.15em;color:currentColor;opacity:.96;flex:none;filter:drop-shadow(0 0 10px color-mix(in srgb, currentColor 30%, transparent));}
+.air-icon svg{display:block;width:100%;height:100%;overflow:visible}
+.air-icon svg *{vector-effect:non-scaling-stroke}
+.icon{display:flex;align-items:center;justify-content:center;position:relative;z-index:1;color:var(--a)}
+.icon .icon-cluster{gap:6px}
+.icon .air-icon{width:28px;height:28px}
+.event-main{display:flex;align-items:center;gap:8px;min-width:0}
+.event-main-text{min-width:0;overflow-wrap:anywhere}
+.event-glyphs{gap:5px;flex:none}
+.event-glyphs .air-icon{width:16px;height:16px}
+.advisory-chip{display:inline-flex;align-items:center;gap:6px}
+.advisory-glyph.air-icon{width:14px;height:14px}
+.legend-row{align-items:center}
+.legend-item{display:inline-flex;align-items:center;gap:6px;padding:4px 8px;border-radius:10px;background:#ffffff08;border:1px solid #ffffff14}
+.legend-glyph.air-icon{width:14px;height:14px}
+.civil-status-badge{position:relative;overflow:hidden;background:radial-gradient(circle at 30% 30%,rgba(255,255,255,.18),rgba(255,255,255,.04) 42%,rgba(6,10,18,.66));backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+.civil-status-badge::after{content:'';position:absolute;inset:0;border-radius:inherit;background:linear-gradient(135deg,rgba(255,255,255,.22),transparent 36%,transparent 65%,rgba(255,255,255,.08));pointer-events:none}
+.civil-status-badge .air-icon{position:relative;z-index:1;width:16px;height:16px}
+.status-glyph.air-icon{width:16px;height:16px}
+.icon-cluster{display:inline-flex;align-items:center;gap:4px;flex-wrap:nowrap}
+#advisory-icons .air-icon,.legend-item .air-icon,.event-main .air-icon,.civil-status-badge .air-icon,.icon .air-icon{color:inherit}
+@media(prefers-reduced-motion:reduce){.icon .icon-cluster,.event-glyphs,.advisory-chip,.legend-item{animation:none!important;transition:none!important}}
