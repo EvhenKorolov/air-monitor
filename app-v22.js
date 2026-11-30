@@ -41,7 +41,7 @@ function iconGroupHtml(types){
 window.AIR_MONITOR_ICON_HTML=iconHtml;
 window.AIR_MONITOR_ICON_NODE=iconNode;
 window.AIR_MONITOR_ICON_GROUP_NODE=iconGroupNode;
-let districts={},cities={},events=[],publicAdvisories=[],areaAdvisories=[],trajectories=[],launchPoints=[];
+let districts={},cities={},events=[],publicAdvisories=[],areaAdvisories=[];
 const ALL_VALID_TYPES=['general','drone','jet_uav','molniya','banderol','missile','ballistic','kab','mixed'];
 const validType=t=>ALL_VALID_TYPES.includes(t)?t:'general';
 const selected=()=>$('region').value;
@@ -72,51 +72,33 @@ function getCityState(city,offline=stale()){
 function selectedState(offline=stale()){const c=selectedCity();return c?getCityState(c,offline):selectedZoneState(states,districts,BOUNDARY_PARENTS,selected(),selectedDistrict(),offline)}
 const cityLayer=map?L.layerGroup().addTo(map):null;
 const trajectoryLayer=map?L.layerGroup().addTo(map):null;
+let trajectories=[];
 function renderTrajectories(offline){
- if(!trajectoryLayer)return;
- trajectoryLayer.clearLayers();
- if(offline)return;
- const filter=$('filter')?.value||'all';
- const matchesFilter=t=>filter==='all'||validType(t)===filter;
+ if(!trajectoryLayer)return;trajectoryLayer.clearLayers();if(offline||!Array.isArray(trajectories)||!trajectories.length)return;
  for(const tr of trajectories){
-  if(!Array.isArray(tr.points)||tr.points.length<2)continue;
-  if(!matchesFilter(tr.threat_type))continue;
-  const v=TYPES[validType(tr.threat_type)]||TYPES.drone;
-  const line=L.polyline(tr.points,{
-   color:v.color,
-   weight:tr.is_launch?2.5:3,
-   opacity:0.92,
-   dashArray:tr.is_launch?'6, 6':'8, 5'
-  }).addTo(trajectoryLayer);
-  const routeText=`${v.label}: ${tr.from_name}${tr.via_name?' → '+tr.via_name:''} → ${tr.to_name} (${dateText(tr.at_ms)})`;
-  line.bindTooltip(routeText);
-  const endPt=tr.points[tr.points.length-1];
-  const headEl=document.createElement('span');
-  headEl.className='civil-status-badge glyph-v22';
-  headEl.style.setProperty('--status-color',v.color);
-  headEl.style.color=v.color;
-  headEl.append(iconNode(v.icon,v.label));
-  L.marker(endPt,{
-   icon:L.divIcon({className:'civil-status-marker',html:headEl,iconSize:[24,24],iconAnchor:[12,12]}),
-   title:routeText
-  }).bindTooltip(routeText).addTo(trajectoryLayer);
- }
- for(const lp of launchPoints){
-  if(!Number.isFinite(lp.lat)||!Number.isFinite(lp.lng))continue;
-  if(!matchesFilter(lp.threat_type))continue;
-  const v=TYPES[validType(lp.threat_type)]||TYPES.drone;
-  const el=document.createElement('span');
-  el.className='civil-status-badge glyph-v22';
-  el.style.setProperty('--status-color',v.color);
-  el.style.color=v.color;
-  el.style.border='2px solid #ffffff';
-  el.style.boxShadow=`0 0 10px ${v.color}`;
-  el.append(iconNode(v.icon,v.label));
-  const marker=L.marker([lp.lat,lp.lng],{
-   icon:L.divIcon({className:'civil-status-marker',html:el,iconSize:[30,30],iconAnchor:[15,15]}),
-   title:`Точка пуску: ${lp.name}`
-  }).addTo(trajectoryLayer);
-  marker.bindTooltip(`🚀 Точка пуску (${v.label}): ${lp.name}${lp.detail?' — '+lp.detail:''} · ${dateText(lp.at_ms)}`);
+  const pts=Array.isArray(tr?.points)?tr.points.filter(p=>Number.isFinite(p?.lat)&&Number.isFinite(p?.lon)):[];
+  if(!pts.length)continue;
+  const v=TYPES[tr.threat_type]||TYPES.general;
+  if(pts.length>=2){
+   const latlngs=pts.map(p=>[p.lat,p.lon]);
+   L.polyline(latlngs,{color:v.color,weight:3,opacity:.9,dashArray:tr.threat_type==='ballistic'?'6 6':null}).addTo(trajectoryLayer);
+   const last=latlngs[latlngs.length-1],prev=latlngs[latlngs.length-2];
+   const angle=Math.atan2(last[0]-prev[0],last[1]-prev[1])*(180/Math.PI);
+   const arrowIcon=L.divIcon({className:'trajectory-arrow-marker',html:`<div style="transform:rotate(${(90-angle).toFixed(1)}deg);color:${v.color};font-size:16px;font-weight:700;text-shadow:0 0 6px #0b1019;">➤</div>`,iconSize:[18,18],iconAnchor:[9,9]});
+   L.marker(last,{icon:arrowIcon,interactive:false}).addTo(trajectoryLayer);
+  }
+  for(const p of pts){
+   const isLaunch=p.role==='launch';
+   const marker=L.circleMarker([p.lat,p.lon],{
+    radius:isLaunch?8:6,
+    color:isLaunch?'#ffffff':v.color,
+    weight:isLaunch?2.5:2,
+    fillColor:isLaunch?'#ff2a55':v.color,
+    fillOpacity:.92
+   }).addTo(trajectoryLayer);
+   const tag=isLaunch?'Точка запуску':p.role==='target'?'Ціль / курс':p.role==='projected'?'Вектор руху':'Позиція';
+   marker.bindTooltip(`${v.label} · ${tag}: ${p.label}${tr.course_text?' · курс: '+tr.course_text:''}`);
+  }
  }
 }
 function renderCities(offline){
@@ -231,8 +213,7 @@ async function refresh(){
   const nextEvents=Array.isArray(data.events)?data.events.filter(x=>x&&regionNames.has(x.region)&&['active','ended'].includes(x.status)&&Number.isFinite(x.at_ms)).map(x=>({...clean(x),region:x.region,district:typeof x.district==='string'?x.district:null,city:Object.prototype.hasOwnProperty.call(CITY_CATALOG,x.city)?x.city:null,at_ms:x.at_ms})).sort((a,b)=>b.at_ms-a.at_ms):[];
   publicAdvisories=Array.isArray(data.public_advisories)?[...new Set(data.public_advisories.map(x=>x?.threat_type).filter(x=>CIVIL_REASON_TYPES.includes(x)))]:[];
   areaAdvisories=cleanAreaAdvisories(data.area_advisories,next,nextDistricts,nextCities);
-  trajectories=Array.isArray(data.trajectories)?data.trajectories:[];
-  launchPoints=Array.isArray(data.launch_points)?data.launch_points:[];
+  trajectories=Array.isArray(data.trajectories)?data.trajectories.filter(x=>x&&Array.isArray(x.points)&&x.points.length):[];
   states=next;districts=nextDistricts;cities=nextCities;events=nextEvents;updated=data.updated_at_ms;failed=false;lastError='';
   const currentArea=selectedState(false);
   const sounds=warningSoundChanges(previousArea,currentArea,previousPublic,publicAdvisories);
