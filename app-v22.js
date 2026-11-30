@@ -41,7 +41,7 @@ function iconGroupHtml(types){
 window.AIR_MONITOR_ICON_HTML=iconHtml;
 window.AIR_MONITOR_ICON_NODE=iconNode;
 window.AIR_MONITOR_ICON_GROUP_NODE=iconGroupNode;
-let districts={},cities={},events=[],publicAdvisories=[],areaAdvisories=[];
+let districts={},cities={},events=[],publicAdvisories=[],areaAdvisories=[],trajectories=[],launchPoints=[];
 const ALL_VALID_TYPES=['general','drone','jet_uav','molniya','banderol','missile','ballistic','kab','mixed'];
 const validType=t=>ALL_VALID_TYPES.includes(t)?t:'general';
 const selected=()=>$('region').value;
@@ -71,6 +71,42 @@ function getCityState(city,offline=stale()){
 }
 function selectedState(offline=stale()){const c=selectedCity();return c?getCityState(c,offline):selectedZoneState(states,districts,BOUNDARY_PARENTS,selected(),selectedDistrict(),offline)}
 const cityLayer=map?L.layerGroup().addTo(map):null;
+const trajectoryLayer=map?L.layerGroup().addTo(map):null;
+function renderTrajectories(offline){
+ if(!trajectoryLayer)return;
+ trajectoryLayer.clearLayers();
+ if(offline)return;
+ for(const tr of trajectories){
+  if(!Array.isArray(tr.points)||tr.points.length<2)continue;
+  const v=TYPES[validType(tr.threat_type)]||TYPES.drone;
+  const line=L.polyline(tr.points,{
+   color:v.color,
+   weight:tr.is_launch?2.5:3,
+   opacity:0.9,
+   dashArray:tr.is_launch?'6, 6':'8, 5'
+  }).addTo(trajectoryLayer);
+  const routeText=`${v.label}: ${tr.from_name}${tr.via_name?' → '+tr.via_name:''} → ${tr.to_name} (${dateText(tr.at_ms)})`;
+  line.bindTooltip(routeText);
+  const endPt=tr.points[tr.points.length-1];
+  L.circleMarker(endPt,{radius:4,color:v.color,fillColor:v.color,fillOpacity:1,weight:1.5})
+   .bindTooltip(routeText)
+   .addTo(trajectoryLayer);
+ }
+ for(const lp of launchPoints){
+  if(!Number.isFinite(lp.lat)||!Number.isFinite(lp.lng))continue;
+  const v=TYPES[validType(lp.threat_type)]||TYPES.drone;
+  const el=document.createElement('span');
+  el.className='civil-status-badge glyph-v22';
+  el.style.setProperty('--status-color',v.color);
+  el.style.color=v.color;
+  el.append(iconNode(v.icon,v.label));
+  const marker=L.marker([lp.lat,lp.lng],{
+   icon:L.divIcon({className:'civil-status-marker',html:el,iconSize:[28,28],iconAnchor:[14,14]}),
+   title:`Пуск: ${lp.name}`
+  }).addTo(trajectoryLayer);
+  marker.bindTooltip(`Пуск (${v.label}): ${lp.name}${lp.detail?' — '+lp.detail:''} · ${dateText(lp.at_ms)}`);
+ }
+}
 function renderCities(offline){
  if(!cityLayer)return;cityLayer.clearLayers();if(offline)return;
  for(const [c,meta] of Object.entries(CITY_CATALOG)){
@@ -144,6 +180,7 @@ function render(){
  renderAreaReasons(offline);
  if(boundaryMap)boundaryMap.render({states,districts,offline,selected:selected(),selectedDistrict:district});
  renderCities(offline);
+ renderTrajectories(offline);
  const d=$('districts'),districtScroll=d.scrollTop;d.replaceChildren();
  if(!offline)Object.entries(districts).filter(([,x])=>x.region===selected()).sort((a,b)=>a[0].localeCompare(b[0],'uk')).forEach(([label,x])=>{const v=view(x),badges=civilReasonBadges(x);d.append(row(label,v.label+(badges.some(b=>b.previous)?' · є раніше зазначені причини':''),v.color,badges.length?badges.map(b=>b.type):kind(x)))});
  if(!offline)Object.entries(cities).filter(([c,x])=>x.region===selected()).sort((a,b)=>a[0].localeCompare(b[0],'uk')).forEach(([c,x])=>{const state=getCityState(c,false),v=view(state),badges=civilReasonBadges(state),item=row(c,v.label+' · місто',v.color,badges.length?badges.map(b=>b.type):kind(state));item.tabIndex=0;item.setAttribute('role','button');const choose=()=>{ownLocation?.manualSelection();selectArea(x.region,CITY_CATALOG[c].district,c);render()};item.onclick=choose;item.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();choose()}};d.append(item)});
@@ -182,6 +219,8 @@ async function refresh(){
   const nextEvents=Array.isArray(data.events)?data.events.filter(x=>x&&regionNames.has(x.region)&&['active','ended'].includes(x.status)&&Number.isFinite(x.at_ms)).map(x=>({...clean(x),region:x.region,district:typeof x.district==='string'?x.district:null,city:Object.prototype.hasOwnProperty.call(CITY_CATALOG,x.city)?x.city:null,at_ms:x.at_ms})).sort((a,b)=>b.at_ms-a.at_ms):[];
   publicAdvisories=Array.isArray(data.public_advisories)?[...new Set(data.public_advisories.map(x=>x?.threat_type).filter(x=>CIVIL_REASON_TYPES.includes(x)))]:[];
   areaAdvisories=cleanAreaAdvisories(data.area_advisories,next,nextDistricts,nextCities);
+  trajectories=Array.isArray(data.trajectories)?data.trajectories:[];
+  launchPoints=Array.isArray(data.launch_points)?data.launch_points:[];
   states=next;districts=nextDistricts;cities=nextCities;events=nextEvents;updated=data.updated_at_ms;failed=false;lastError='';
   const currentArea=selectedState(false);
   const sounds=warningSoundChanges(previousArea,currentArea,previousPublic,publicAdvisories);
