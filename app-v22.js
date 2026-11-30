@@ -1,5 +1,4 @@
 'use strict';
-// Set to a public HTTPS endpoint returning official, region-level alert states.
 const API_URL = 'https://ittusovkaeuserver.herokuapp.com/api/alerts';
 const regions = [ ['Вінницька',49.23,28.48],['Волинська',50.75,25.34],['Дніпропетровська',48.46,35.05],['Донецька',48,37.8],['Житомирська',50.25,28.66],['Закарпатська',48.62,22.3],['Запорізька',47.84,35.14],['Івано-Франківська',48.92,24.71],['Київська',50.45,30.52],['Кіровоградська',48.51,32.26],['Луганська',48.57,39.3],['Львівська',49.84,24.03],['Миколаївська',46.97,31.99],['Одеська',46.48,30.73],['Полтавська',49.59,34.55],['Рівненська',50.62,26.25],['Сумська',50.91,34.8],['Тернопільська',49.55,25.59],['Харківська',49.99,36.23],['Херсонська',46.64,32.62],['Хмельницька',49.42,27],['Черкаська',49.44,32.06],['Чернівецька',48.29,25.94],['Чернігівська',51.5,31.29],['АР Крим',44.95,34.1],['м. Київ',50.47,30.61],['м. Севастополь',44.6,33.53] ];
 const $=id=>document.getElementById(id), tg=window.Telegram?.WebApp;
@@ -16,6 +15,7 @@ const TYPES = {
  mixed:{label:'Кілька типів попереджень',icon:'mixed',theme:'red',color:'#ff4545',anim:'alert'},
  general:{label:'Повітряна тривога',icon:'general',theme:'red',color:'#ff4545',anim:'siren'},
  drone:{label:'Загроза ударних БпЛА',icon:'drone',theme:'orange',color:'#ff9638',anim:'drone'},
+ fpv:{label:'Загроза FPV-дронів',icon:'fpv',theme:'orange',color:'#ff6b35',anim:'drone'},
  jet_uav:{label:'Реактивний БпЛА / ціль',icon:'jet_uav',theme:'red',color:'#ff5a36',anim:'missile'},
  molniya:{label:'БпЛА «Молнія»',icon:'molniya',theme:'orange',color:'#ffb020',anim:'drone'},
  banderol:{label:'Загроза «Бандероль»',icon:'banderol',theme:'red',color:'#ff4545',anim:'missile'},
@@ -35,14 +35,11 @@ function iconGroupNode(types,extraClass=''){
  for(const type of uniqueTypes(types))box.append(iconNode((TYPES[type]||TYPES.general).icon,(TYPES[type]||TYPES.general).label));
  return box;
 }
-function iconGroupHtml(types){
- return iconGroupNode(types).outerHTML;
-}
 window.AIR_MONITOR_ICON_HTML=iconHtml;
 window.AIR_MONITOR_ICON_NODE=iconNode;
 window.AIR_MONITOR_ICON_GROUP_NODE=iconGroupNode;
-let districts={},cities={},events=[],publicAdvisories=[],areaAdvisories=[];
-const ALL_VALID_TYPES=['general','drone','jet_uav','molniya','banderol','missile','ballistic','kab','mixed'];
+let districts={},cities={},events=[],publicAdvisories=[],areaAdvisories=[],trajectories=[],positions=[];
+const ALL_VALID_TYPES=['general','drone','fpv','jet_uav','molniya','banderol','missile','ballistic','kab','mixed'];
 const validType=t=>ALL_VALID_TYPES.includes(t)?t:'general';
 const selected=()=>$('region').value;
 const selectedDistrict=()=>$('district-select').value||null;
@@ -72,89 +69,125 @@ function getCityState(city,offline=stale()){
 function selectedState(offline=stale()){const c=selectedCity();return c?getCityState(c,offline):selectedZoneState(states,districts,BOUNDARY_PARENTS,selected(),selectedDistrict(),offline)}
 const cityLayer=map?L.layerGroup().addTo(map):null;
 const trajectoryLayer=map?L.layerGroup().addTo(map):null;
-let trajectories=[];
-function ensureTrajectoryStyles(){
- if(document.getElementById('trajectory-ui-styles'))return;
- const style=document.createElement('style');
- style.id='trajectory-ui-styles';
- style.textContent=`
-  .trajectory-legend-panel{margin-top:10px;padding:10px 12px;border-radius:10px;background:rgba(15,23,38,.78);border:1px solid rgba(148,163,184,.22);color:#e2e8f0;font-size:12px}
-  .trajectory-legend-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;font-weight:600}
-  .trajectory-legend-count{font-size:11px;padding:2px 7px;border-radius:999px;background:rgba(56,189,248,.14);color:#7dd3fc}
-  .trajectory-legend-items{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center}
-  .trajectory-legend-item{display:inline-flex;align-items:center;gap:6px;line-height:1.25}
-  .trajectory-swatch-launch{width:11px;height:11px;border-radius:50%;background:#ff2a55;border:2px solid #ffffff;box-sizing:border-box;flex:0 0 auto}
-  .trajectory-swatch-line{width:18px;height:0;border-top:3px solid #38bdf8;flex:0 0 auto}
-  .trajectory-swatch-ballistic{width:18px;height:0;border-top:3px dashed #ff4545;flex:0 0 auto}
-  .trajectory-swatch-arrow{color:#f8fafc;font-size:13px;line-height:1;font-weight:700}
- `;
- document.head.appendChild(style);
+let trajectoryAnimFrames=[];
+
+function stopTrajectoryAnimations(){
+ for(const id of trajectoryAnimFrames)cancelAnimationFrame(id);
+ trajectoryAnimFrames=[];
 }
-function renderTrajectoryLegend(visibleTrajectories,offline){
- ensureTrajectoryStyles();
- let panel=$('trajectory-legend');
- if(!panel){
-  const mapEl=$('map');
-  if(!mapEl||!mapEl.parentNode)return;
-  panel=document.createElement('div');
-  panel.id='trajectory-legend';
-  panel.className='trajectory-legend-panel';
-  mapEl.insertAdjacentElement('afterend',panel);
- }
- const count=!offline&&Array.isArray(visibleTrajectories)?visibleTrajectories.length:0;
- const filterVal=$('filter')?.value||'all';
- const filterLabel=filterVal==='all'?'Усі типи':(TYPES[filterVal]?.label||filterVal);
- panel.innerHTML=`
-  <div class="trajectory-legend-head">
-   <span>Траєкторії та точки запуску (${filterLabel})</span>
-   <span class="trajectory-legend-count">${offline?'OFFLINE':count}</span>
-  </div>
-  <div class="trajectory-legend-items">
-   <span class="trajectory-legend-item"><span class="trajectory-swatch-launch"></span>Точка запуску</span>
-   <span class="trajectory-legend-item"><span class="trajectory-swatch-line"></span>Маршрут / курс</span>
-   <span class="trajectory-legend-item"><span class="trajectory-swatch-ballistic"></span>Балістика / вектор</span>
-   <span class="trajectory-legend-item"><span class="trajectory-swatch-arrow">➤</span>Напрямок руху</span>
-  </div>
- `;
+
+function createGlyphDivIcon(type,className){
+ const v=TYPES[type]||TYPES.general;
+ const wrap=document.createElement('div');
+ wrap.className=className;
+ wrap.style.setProperty('--marker-color',v.color);
+ wrap.append(iconNode(v.icon,v.label));
+ return L.divIcon({className:className+'-wrap',html:wrap.outerHTML,iconSize:[34,34],iconAnchor:[17,17]});
 }
+
+function trajectoryFilterValue(){return $('trajectory-filter')?.value||'all';}
+
+function matchesTrajectoryFilter(item){
+ const f=trajectoryFilterValue();
+ if(f==='all')return true;
+ const types=Array.isArray(item?.threat_types)&&item.threat_types.length?item.threat_types:[item?.threat_type||'general'];
+ return item?.threat_type===f||types.includes(f);
+}
+
 function filteredTrajectories(){
- if(!Array.isArray(trajectories))return [];
- const f=$('filter')?.value||'all';
- return trajectories.filter(tr=>{
-  if(!tr||!Array.isArray(tr.points)||!tr.points.length)return false;
-  if(f==='all')return true;
-  const types=Array.isArray(tr.threat_types)&&tr.threat_types.length?tr.threat_types:[tr.threat_type||'general'];
-  return tr.threat_type===f||types.includes(f);
- });
+ return Array.isArray(trajectories)?trajectories.filter(tr=>tr&&Array.isArray(tr.points)&&tr.points.length&&matchesTrajectoryFilter(tr)):[];
 }
+
+function filteredPositions(){
+ const list=Array.isArray(positions)&&positions.length?positions:(Array.isArray(trajectories)?trajectories.map(tr=>{
+  const pt=tr?.position||(Array.isArray(tr?.points)?tr.points[tr.points.length-1]:null);
+  return pt?{...tr,lat:pt.lat,lon:pt.lon,place:pt.label}:null;
+ }).filter(Boolean):[]);
+ return list.filter(p=>p&&Number.isFinite(p.lat)&&Number.isFinite(p.lon)&&matchesTrajectoryFilter(p));
+}
+
+function renderTrajectoryLegend(visibleTrajectories,offline){
+ const panel=$('trajectory-legend');if(!panel)return;
+ const count=!offline&&Array.isArray(visibleTrajectories)?visibleTrajectories.length:0;
+ const f=trajectoryFilterValue();
+ const filterLabel=f==='all'?'Усі типи':(TYPES[f]?.label||f);
+ const headTitle=panel.querySelector('.trajectory-legend-head span:first-child');
+ const countEl=$('trajectory-count');
+ if(headTitle)headTitle.textContent=`Траєкторії та позиції цілей (${filterLabel})`;
+ if(countEl)countEl.textContent=offline?'OFFLINE':String(count);
+}
+
 function renderTrajectories(offline){
+ stopTrajectoryAnimations();
  const list=offline?[]:filteredTrajectories();
+ const posList=offline?[]:filteredPositions();
  renderTrajectoryLegend(list,offline);
- if(!trajectoryLayer)return;trajectoryLayer.clearLayers();if(offline||!list.length)return;
+ if(!trajectoryLayer)return;
+ trajectoryLayer.clearLayers();
+ if(offline)return;
+
+ const reduced=Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)||document.body.classList.contains('no-zone-pulse');
+
  for(const tr of list){
-  const pts=Array.isArray(tr?.points)?tr.points.filter(p=>Number.isFinite(p?.lat)&&Number.isFinite(p?.lon)):[];
+  const pts=tr.points.filter(p=>Number.isFinite(p?.lat)&&Number.isFinite(p?.lon));
   if(!pts.length)continue;
-  const v=TYPES[tr.threat_type]||TYPES.general;
-  if(pts.length>=2){
-   const latlngs=pts.map(p=>[p.lat,p.lon]);
-   L.polyline(latlngs,{color:v.color,weight:3,opacity:.9,dashArray:tr.threat_type==='ballistic'?'6 6':null}).addTo(trajectoryLayer);
-   const last=latlngs[latlngs.length-1],prev=latlngs[latlngs.length-2];
-   const angle=Math.atan2(last[0]-prev[0],last[1]-prev[1])*(180/Math.PI);
-   const arrowIcon=L.divIcon({className:'trajectory-arrow-marker',html:`<div style="transform:rotate(${(90-angle).toFixed(1)}deg);color:${v.color};font-size:16px;font-weight:700;text-shadow:0 0 6px #0b1019;">➤</div>`,iconSize:[18,18],iconAnchor:[9,9]});
-   L.marker(last,{icon:arrowIcon,interactive:false}).addTo(trajectoryLayer);
+  const tKey=validType(tr.threat_type);
+  const v=TYPES[tKey]||TYPES.general;
+  const latlngs=pts.map(p=>[p.lat,p.lon]);
+
+  if(latlngs.length>=2){
+   L.polyline(latlngs,{
+    color:v.color,
+    weight:3,
+    opacity:.92,
+    className:reduced?'':'trajectory-flow-line',
+    dashArray:reduced&&tKey==='ballistic'?'6 6':null
+   }).bindTooltip(`${v.label}: ${pts.map(p=>p.label).join(' → ')}`).addTo(trajectoryLayer);
+
+   const mover=L.marker(latlngs[0],{
+    icon:createGlyphDivIcon(tKey,'trajectory-mover-badge'),
+    interactive:false,
+    zIndexOffset:650
+   }).addTo(trajectoryLayer);
+
+   if(!reduced){
+    let seg=0, prog=0, last=performance.now();
+    const tick=now=>{
+     const dt=Math.min(0.1,(now-last)/1000);
+     last=now;
+     prog+=dt*0.42;
+     if(prog>=1){prog=0;seg=(seg+1)%(latlngs.length-1);}
+     const a=latlngs[seg],b=latlngs[seg+1];
+     mover.setLatLng([a[0]+(b[0]-a[0])*prog,a[1]+(b[1]-a[1])*prog]);
+     const rafId=requestAnimationFrame(tick);
+     trajectoryAnimFrames.push(rafId);
+    };
+    trajectoryAnimFrames.push(requestAnimationFrame(tick));
+   }
   }
+
   for(const p of pts){
    const isLaunch=p.role==='launch';
-   const marker=L.circleMarker([p.lat,p.lon],{
-    radius:isLaunch?8:6,
+   const m=L.circleMarker([p.lat,p.lon],{
+    radius:isLaunch?8:5.5,
     color:isLaunch?'#ffffff':v.color,
     weight:isLaunch?2.5:2,
     fillColor:isLaunch?'#ff2a55':v.color,
     fillOpacity:.92
    }).addTo(trajectoryLayer);
-   const tag=isLaunch?'Точка запуску':p.role==='target'?'Ціль / курс':p.role==='projected'?'Вектор руху':'Позиція';
-   marker.bindTooltip(`${v.label} · ${tag}: ${p.label}${tr.course_text?' · курс: '+tr.course_text:''}`);
+   const tag=isLaunch?'Точка запуску':p.role==='target'?'Ціль / курс':p.role==='projected'?'Вектор руху':'Точка маршруту';
+   m.bindTooltip(`${v.label} · ${tag}: ${p.label}${tr.course_text?' · курс: '+tr.course_text:''}`);
   }
+ }
+
+ for(const pos of posList){
+  const tKey=validType(pos.threat_type);
+  const v=TYPES[tKey]||TYPES.general;
+  const marker=L.marker([pos.lat,pos.lon],{
+   icon:createGlyphDivIcon(tKey,'threat-position-badge'),
+   zIndexOffset:750
+  }).addTo(trajectoryLayer);
+  marker.bindTooltip(`${v.label} · Позиція: ${pos.place||pos.label||'—'}${pos.course_text?' · курс: '+pos.course_text:''}`);
  }
 }
 function renderCities(offline){
@@ -270,6 +303,7 @@ async function refresh(){
   publicAdvisories=Array.isArray(data.public_advisories)?[...new Set(data.public_advisories.map(x=>x?.threat_type).filter(x=>CIVIL_REASON_TYPES.includes(x)))]:[];
   areaAdvisories=cleanAreaAdvisories(data.area_advisories,next,nextDistricts,nextCities);
   trajectories=Array.isArray(data.trajectories)?data.trajectories.filter(x=>x&&Array.isArray(x.points)&&x.points.length):[];
+  positions=Array.isArray(data.positions)?data.positions.filter(p=>p&&Number.isFinite(p.lat)&&Number.isFinite(p.lon)):[];
   states=next;districts=nextDistricts;cities=nextCities;events=nextEvents;updated=data.updated_at_ms;failed=false;lastError='';
   const currentArea=selectedState(false);
   const sounds=warningSoundChanges(previousArea,currentArea,previousPublic,publicAdvisories);
@@ -283,4 +317,7 @@ let ownLocation=null;
 const boundaryMap=map?new CivilBoundaryMap(map,regions,TYPES,{onSelect:(r,d)=>{ownLocation?.manualSelection();selectArea(r,d);render()}}):null;
 if(boundaryMap)boundaryMap.load();else $('geometry-status').textContent='Карта недоступна';
 if(map&&boundaryMap){ownLocation=new OwnLocation(map,boundaryMap,tg,{parents:BOUNDARY_PARENTS,label:name,onSelect:(r,d)=>{selectArea(r,d);render();}});ownLocation.start();}else{$('locate').disabled=true;$('location-status').textContent='Карта недоступна';}
-$('region').onchange=()=>{ownLocation?.manualSelection();selectArea(selected());render();};$('district-select').onchange=()=>{alertSounds.clearPending();ownLocation?.manualSelection();cityOptions();render();};$('city-select').onchange=()=>{alertSounds.clearPending();ownLocation?.manualSelection();render();};$('filter').onchange=render;$('refresh').onclick=refresh;refresh();setInterval(timer,1000);setInterval(refresh,15000);setInterval(render,30000);
+$('region').onchange=()=>{ownLocation?.manualSelection();selectArea(selected());render();};$('district-select').onchange=()=>{alertSounds.clearPending();ownLocation?.manualSelection();cityOptions();render();};$('city-select').onchange=()=>{alertSounds.clearPending();ownLocation?.manualSelection();render();};$('filter').onchange=render;
+if($('trajectory-filter'))$('trajectory-filter').onchange=()=>renderTrajectories(stale());
+if($('trajectory-reset'))$('trajectory-reset').onclick=()=>{if($('trajectory-filter'))$('trajectory-filter').value='all';renderTrajectories(stale());};
+$('refresh').onclick=refresh;refresh();setInterval(timer,1000);setInterval(refresh,15000);setInterval(render,30000);
