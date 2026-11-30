@@ -73,9 +73,65 @@ function selectedState(offline=stale()){const c=selectedCity();return c?getCityS
 const cityLayer=map?L.layerGroup().addTo(map):null;
 const trajectoryLayer=map?L.layerGroup().addTo(map):null;
 let trajectories=[];
+function ensureTrajectoryStyles(){
+ if(document.getElementById('trajectory-ui-styles'))return;
+ const style=document.createElement('style');
+ style.id='trajectory-ui-styles';
+ style.textContent=`
+  .trajectory-legend-panel{margin-top:10px;padding:10px 12px;border-radius:10px;background:rgba(15,23,38,.78);border:1px solid rgba(148,163,184,.22);color:#e2e8f0;font-size:12px}
+  .trajectory-legend-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;font-weight:600}
+  .trajectory-legend-count{font-size:11px;padding:2px 7px;border-radius:999px;background:rgba(56,189,248,.14);color:#7dd3fc}
+  .trajectory-legend-items{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center}
+  .trajectory-legend-item{display:inline-flex;align-items:center;gap:6px;line-height:1.25}
+  .trajectory-swatch-launch{width:11px;height:11px;border-radius:50%;background:#ff2a55;border:2px solid #ffffff;box-sizing:border-box;flex:0 0 auto}
+  .trajectory-swatch-line{width:18px;height:0;border-top:3px solid #38bdf8;flex:0 0 auto}
+  .trajectory-swatch-ballistic{width:18px;height:0;border-top:3px dashed #ff4545;flex:0 0 auto}
+  .trajectory-swatch-arrow{color:#f8fafc;font-size:13px;line-height:1;font-weight:700}
+ `;
+ document.head.appendChild(style);
+}
+function renderTrajectoryLegend(visibleTrajectories,offline){
+ ensureTrajectoryStyles();
+ let panel=$('trajectory-legend');
+ if(!panel){
+  const mapEl=$('map');
+  if(!mapEl||!mapEl.parentNode)return;
+  panel=document.createElement('div');
+  panel.id='trajectory-legend';
+  panel.className='trajectory-legend-panel';
+  mapEl.insertAdjacentElement('afterend',panel);
+ }
+ const count=!offline&&Array.isArray(visibleTrajectories)?visibleTrajectories.length:0;
+ const filterVal=$('filter')?.value||'all';
+ const filterLabel=filterVal==='all'?'Усі типи':(TYPES[filterVal]?.label||filterVal);
+ panel.innerHTML=`
+  <div class="trajectory-legend-head">
+   <span>Траєкторії та точки запуску (${filterLabel})</span>
+   <span class="trajectory-legend-count">${offline?'OFFLINE':count}</span>
+  </div>
+  <div class="trajectory-legend-items">
+   <span class="trajectory-legend-item"><span class="trajectory-swatch-launch"></span>Точка запуску</span>
+   <span class="trajectory-legend-item"><span class="trajectory-swatch-line"></span>Маршрут / курс</span>
+   <span class="trajectory-legend-item"><span class="trajectory-swatch-ballistic"></span>Балістика / вектор</span>
+   <span class="trajectory-legend-item"><span class="trajectory-swatch-arrow">➤</span>Напрямок руху</span>
+  </div>
+ `;
+}
+function filteredTrajectories(){
+ if(!Array.isArray(trajectories))return [];
+ const f=$('filter')?.value||'all';
+ return trajectories.filter(tr=>{
+  if(!tr||!Array.isArray(tr.points)||!tr.points.length)return false;
+  if(f==='all')return true;
+  const types=Array.isArray(tr.threat_types)&&tr.threat_types.length?tr.threat_types:[tr.threat_type||'general'];
+  return tr.threat_type===f||types.includes(f);
+ });
+}
 function renderTrajectories(offline){
- if(!trajectoryLayer)return;trajectoryLayer.clearLayers();if(offline||!Array.isArray(trajectories)||!trajectories.length)return;
- for(const tr of trajectories){
+ const list=offline?[]:filteredTrajectories();
+ renderTrajectoryLegend(list,offline);
+ if(!trajectoryLayer)return;trajectoryLayer.clearLayers();if(offline||!list.length)return;
+ for(const tr of list){
   const pts=Array.isArray(tr?.points)?tr.points.filter(p=>Number.isFinite(p?.lat)&&Number.isFinite(p?.lon)):[];
   if(!pts.length)continue;
   const v=TYPES[tr.threat_type]||TYPES.general;
