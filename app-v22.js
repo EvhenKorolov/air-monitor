@@ -76,35 +76,47 @@ function renderTrajectories(offline){
  if(!trajectoryLayer)return;
  trajectoryLayer.clearLayers();
  if(offline)return;
+ const filter=$('filter')?.value||'all';
+ const matchesFilter=t=>filter==='all'||validType(t)===filter;
  for(const tr of trajectories){
   if(!Array.isArray(tr.points)||tr.points.length<2)continue;
+  if(!matchesFilter(tr.threat_type))continue;
   const v=TYPES[validType(tr.threat_type)]||TYPES.drone;
   const line=L.polyline(tr.points,{
    color:v.color,
    weight:tr.is_launch?2.5:3,
-   opacity:0.9,
+   opacity:0.92,
    dashArray:tr.is_launch?'6, 6':'8, 5'
   }).addTo(trajectoryLayer);
   const routeText=`${v.label}: ${tr.from_name}${tr.via_name?' → '+tr.via_name:''} → ${tr.to_name} (${dateText(tr.at_ms)})`;
   line.bindTooltip(routeText);
   const endPt=tr.points[tr.points.length-1];
-  L.circleMarker(endPt,{radius:4,color:v.color,fillColor:v.color,fillOpacity:1,weight:1.5})
-   .bindTooltip(routeText)
-   .addTo(trajectoryLayer);
+  const headEl=document.createElement('span');
+  headEl.className='civil-status-badge glyph-v22';
+  headEl.style.setProperty('--status-color',v.color);
+  headEl.style.color=v.color;
+  headEl.append(iconNode(v.icon,v.label));
+  L.marker(endPt,{
+   icon:L.divIcon({className:'civil-status-marker',html:headEl,iconSize:[24,24],iconAnchor:[12,12]}),
+   title:routeText
+  }).bindTooltip(routeText).addTo(trajectoryLayer);
  }
  for(const lp of launchPoints){
   if(!Number.isFinite(lp.lat)||!Number.isFinite(lp.lng))continue;
+  if(!matchesFilter(lp.threat_type))continue;
   const v=TYPES[validType(lp.threat_type)]||TYPES.drone;
   const el=document.createElement('span');
   el.className='civil-status-badge glyph-v22';
   el.style.setProperty('--status-color',v.color);
   el.style.color=v.color;
+  el.style.border='2px solid #ffffff';
+  el.style.boxShadow=`0 0 10px ${v.color}`;
   el.append(iconNode(v.icon,v.label));
   const marker=L.marker([lp.lat,lp.lng],{
-   icon:L.divIcon({className:'civil-status-marker',html:el,iconSize:[28,28],iconAnchor:[14,14]}),
-   title:`Пуск: ${lp.name}`
+   icon:L.divIcon({className:'civil-status-marker',html:el,iconSize:[30,30],iconAnchor:[15,15]}),
+   title:`Точка пуску: ${lp.name}`
   }).addTo(trajectoryLayer);
-  marker.bindTooltip(`Пуск (${v.label}): ${lp.name}${lp.detail?' — '+lp.detail:''} · ${dateText(lp.at_ms)}`);
+  marker.bindTooltip(`🚀 Точка пуску (${v.label}): ${lp.name}${lp.detail?' — '+lp.detail:''} · ${dateText(lp.at_ms)}`);
  }
 }
 function renderCities(offline){
