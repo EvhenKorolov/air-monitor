@@ -29,14 +29,13 @@ function warningSoundChanges(before,after,oldPublic=[],newPublic=[]){
  return SOUND_PRIORITY.filter(t=>out.has(t));
 }
 class AlertSounds{
- constructor({button,note,unlockButton,previewButton,previewSelect,contextFactory,storage,documentRef}){
-  this.button=button;this.note=note;this.unlockButton=unlockButton;this.previewButton=previewButton;this.previewSelect=previewSelect;
+ constructor({button,note,unlockButton,contextFactory,storage,documentRef}){
+  this.button=button;this.note=note;this.unlockButton=unlockButton;
   this.doc=documentRef;this.storage=storage;this.contextFactory=contextFactory;this.context=null;this.enabled=true;this.pending=new Map();this.nodes=new Set();this.nextAt=0;this.unavailable=false;
   try{this.enabled=storage?.getItem(SOUND_KEY)!=='off'}catch{}
   this.button.onclick=()=>this.setEnabled(!this.enabled);
   this.unlockButton.onclick=()=>{if(this.enabled)this.unlock()};
-  this.previewButton.onclick=()=>{if(this.enabled){const type=this.previewSelect.value;this.unlock().then(ok=>{if(ok&&this.enabled)this.safePlay([type])})}};
-  const gesture=e=>{if(!this.enabled||this.ready||e.isTrusted===false||[this.button,this.unlockButton,this.previewButton].some(el=>el===e.target||el.contains?.(e.target)))return;this.unlock()};
+  const gesture=e=>{if(!this.enabled||this.ready||e.isTrusted===false||[this.button,this.unlockButton].some(el=>el===e.target||el.contains?.(e.target)))return;this.unlock()};
   this.doc?.addEventListener('click',gesture,true);
   this.doc?.addEventListener('keydown',gesture,true);
   this.doc?.addEventListener('visibilitychange',()=>{if(this.doc.hidden){this.pending.clear();this.stop()}else this.render()});
@@ -47,8 +46,6 @@ class AlertSounds{
   this.button.textContent=this.enabled?'🔊 Звук: увімкнено':'🔇 Звук: вимкнено';
   this.button.setAttribute('aria-pressed',String(this.enabled));
   this.unlockButton.hidden=!this.enabled||this.ready||this.unavailable;
-  this.previewButton.disabled=!this.enabled||this.unavailable;
-  this.previewSelect.disabled=!this.enabled||this.unavailable;
   this.note.textContent=!this.enabled?'Звукові сповіщення вимкнено.':this.unavailable?'Звук недоступний у цьому браузері.':this.ready?'Звук активний у відкритому застосунку.': 'Звук увімкнено. Для відтворення торкніться екрана або натисніть «Активувати звук».';
  }
  setEnabled(value){
