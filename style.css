@@ -575,3 +575,19 @@ body{padding-bottom:calc(var(--sheet-peek) + var(--sheet-bottom) + 24px)}
 
 .no-zone-pulse .traj-course,.no-zone-pulse .launch-site:before{animation:none!important}
 @media(prefers-reduced-motion:reduce){.traj-course,.launch-site:before{animation:none!important}}
+
+/* ===== v24: підпис типу, кількість, ключ типів, лічильник стрічки ===== */
+.target-badge .air-icon{transition:transform .3s ease}
+.target-badge .air-icon svg{width:100%;height:100%;display:block}
+.target-tag{position:absolute;top:calc(100% + 3px);left:50%;transform:translateX(-50%);padding:1px 5px;border-radius:6px;background:var(--marker-color,#ff4545);color:#0b1019;font:800 9px/1.25 system-ui,sans-serif;letter-spacing:.3px;white-space:nowrap;box-shadow:0 1px 4px #000a;pointer-events:none}
+.target-tag:empty{display:none}
+.target-count{position:absolute;top:-7px;right:-9px;min-width:18px;height:18px;padding:0 4px;border-radius:9px;background:#0b1019;border:1.5px solid var(--marker-color,#ff4545);color:#fff;font:800 10px/15px system-ui,sans-serif;text-align:center;box-shadow:0 1px 4px #000a}
+.threat-key{display:flex;flex-wrap:wrap;gap:6px 10px;margin-top:8px}
+.threat-key-item{display:inline-flex;align-items:center;gap:4px;font-size:10.5px;font-weight:700;letter-spacing:.2px}
+.threat-key-glyph{width:18px;height:18px;display:inline-block}
+.threat-key-glyph svg{width:100%;height:100%}
+.feed-count{font-size:11px;font-weight:600;color:#9caabd;margin-left:6px}
+.feed-track .event-main-text{font-weight:600}
+.traj-compact .target-tag{display:none}
+.traj-compact .target-badge{transform:scale(.78)}
+.traj-compact .launch-site{transform:scale(.85)}

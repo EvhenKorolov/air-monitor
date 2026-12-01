@@ -55,6 +55,8 @@ function normalizeTrajectory(raw, validType = t => t || 'general') {
     launch, current, target,
     at_ms: Number.isFinite(at) ? at : NaN,
     course_text: typeof raw.course_text === 'string' ? raw.course_text : '',
+    count: Number.isFinite(raw.count) && raw.count > 1 ? Math.min(raw.count, 99) : null,
+    sources: Array.isArray(raw.sources) ? raw.sources.filter(x => typeof x === 'string').slice(0, 6) : [],
     direction: typeof raw.direction === 'string' ? raw.direction : '',
     snippet: typeof raw.snippet === 'string' ? raw.snippet : ''
   };
@@ -107,9 +109,16 @@ class TrajectoryLayer {
     map.getPane('trajectoryMarkers').style.zIndex = 640;    // над бейджами статусів (600), під власною позицією (650)
     this.renderer = L.svg({ pane: 'trajectoryLines', padding: 0.3 });
     this.group = L.layerGroup().addTo(map);
+    // на дрібному масштабі — компактні значки без підписів
+    const compact = () => map.getContainer().classList.toggle('traj-compact', map.getZoom() < 7);
+    map.on('zoomend', compact);
+    compact();
   }
 
-  style(type) { return this.types[type] || this.types.general; }
+  style(type) {
+    const v = this.types[type] || this.types.general;
+    return { ...v, color: v.mapColor || v.color };
+  }
 
   /** Кут на екрані (у градусах, 0 = праворуч, за годинниковою), не залежить від масштабу. */
   screenAngle(a, b) {
@@ -165,7 +174,24 @@ class TrajectoryLayer {
       dir.style.transform = `rotate(${heading.toFixed(1)}deg)`;
       wrap.append(dir);
     }
-    if (this.icon) wrap.append(this.icon(v.icon, v.label));
+    if (this.icon) {
+      const glyph = this.icon(v.icon, v.label);
+      // силует носом угору → повертаємо за курсом (кут екрана 0° = схід, тому +90°)
+      if (Number.isFinite(heading) && typeof DIRECTIONAL_GLYPHS !== 'undefined' && DIRECTIONAL_GLYPHS.has(v.icon)) {
+        glyph.style.transform = `rotate(${(heading + 90).toFixed(1)}deg)`;
+      }
+      wrap.append(glyph);
+    }
+    const tag = document.createElement('span');
+    tag.className = 'target-tag';
+    tag.textContent = v.short || '';
+    wrap.append(tag);
+    if (it.count) {
+      const cnt = document.createElement('span');
+      cnt.className = 'target-count';
+      cnt.textContent = '×' + it.count;
+      wrap.append(cnt);
+    }
 
     const m = L.marker([pos.lat, pos.lon], {
       pane: 'trajectoryMarkers', zIndexOffset: 200, keyboard: false,
@@ -178,13 +204,13 @@ class TrajectoryLayer {
       ? (it.target.role === 'projected' ? 'Напрямок: ' + (it.direction || it.target.label) : 'Курс на ' + it.target.label)
       : '';
     m.bindTooltip(this.tooltip([
-      it.types.map(t => this.style(t).label).join(' + '),
+      it.types.map(t => this.style(t).label).join(' + ') + (it.count ? ` · ${it.count} шт.` : ''),
       where,
       course,
       it.launch && pos !== it.launch ? 'Звідки: ' + it.launch.label : '',
-      trajAgeText(it.at_ms, now),
+      trajAgeText(it.at_ms, now) + (it.sources.length ? ' · джерела: ' + it.sources.map(x => '@' + x).join(', ') : ''),
       it.snippet ? '«' + it.snippet + '»' : ''
-    ]), { direction: 'top', offset: [offset[0], offset[1] - 16] });
+    ]), { direction: 'top', offset: [offset[0], offset[1] - 20] });
     return m;
   }
 

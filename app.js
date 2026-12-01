@@ -11,17 +11,21 @@ for(const [r] of regions){const o=document.createElement('option');o.value=r;o.t
 let states={}, updated=0, failed=false, busy=false, lastError='';
 const map=window.L?L.map('map',{minZoom:4,maxZoom:12,preferCanvas:false}).fitBounds([[44.3,22],[52.5,40.3]]):null;
 if(map){L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:12,attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}).addTo(map);if(window.ResizeObserver)new ResizeObserver(()=>map.invalidateSize()).observe($('map'));else window.addEventListener('resize',()=>map.invalidateSize());}else $('map').textContent='Карта недоступна';
+// color — колір зон і статусів; mapColor — колір цілей/траєкторій; short — підпис на карті
 const TYPES = {
- mixed:{label:'Кілька типів попереджень',icon:'mixed',theme:'red',color:'#ff4545',anim:'alert'},
- general:{label:'Повітряна тривога',icon:'general',theme:'red',color:'#ff4545',anim:'siren'},
- drone:{label:'Загроза ударних БпЛА',icon:'drone',theme:'orange',color:'#ff9638',anim:'drone'},
- fpv:{label:'Загроза FPV-дронів',icon:'fpv',theme:'orange',color:'#ff6b35',anim:'drone'},
- jet_uav:{label:'Реактивний БпЛА / ціль',icon:'jet_uav',theme:'red',color:'#ff5a36',anim:'missile'},
- molniya:{label:'БпЛА «Молнія»',icon:'molniya',theme:'orange',color:'#ffb020',anim:'drone'},
- banderol:{label:'Загроза «Бандероль»',icon:'banderol',theme:'red',color:'#ff4545',anim:'missile'},
- missile:{label:'Ракетна небезпека',icon:'missile',theme:'red',color:'#ff4545',anim:'missile'},
- ballistic:{label:'Балістична загроза',icon:'ballistic',theme:'red',color:'#ff4545',anim:'alert'},
- kab:{label:'Загроза застосування КАБ',icon:'kab',theme:'orange',color:'#ff9638',anim:'explosion'},
+ mixed:{label:'Кілька типів загроз',icon:'mixed',theme:'red',color:'#ff4545',anim:'alert',short:'МІКС'},
+ general:{label:'Повітряна тривога',icon:'general',theme:'red',color:'#ff4545',anim:'siren',short:'ЦІЛЬ',mapColor:'#f87171'},
+ drone:{label:'Ударний БпЛА (Shahed)',icon:'drone',theme:'orange',color:'#ff9638',anim:'drone',short:'ШАХЕД'},
+ jet_uav:{label:'Реактивний БпЛА',icon:'jet_uav',theme:'red',color:'#ff5a36',anim:'missile',short:'РЕАКТ'},
+ molniya:{label:'БпЛА «Молнія»',icon:'molniya',theme:'orange',color:'#ffb020',anim:'drone',short:'МОЛНІЯ'},
+ banderol:{label:'Ракета-дрон «Бандероль»',icon:'banderol',theme:'red',color:'#ff4545',anim:'missile',short:'БАНД',mapColor:'#e85dff'},
+ cruise:{label:'Крилата ракета',icon:'cruise',theme:'red',color:'#ff4545',anim:'missile',short:'КР',mapColor:'#ff4f7b'},
+ missile:{label:'Ракетна небезпека',icon:'missile',theme:'red',color:'#ff4545',anim:'missile',short:'РАКЕТА'},
+ ballistic:{label:'Балістична ракета',icon:'ballistic',theme:'red',color:'#ff4545',anim:'alert',short:'БР',mapColor:'#c084fc'},
+ kab:{label:'КАБ (керована авіабомба)',icon:'kab',theme:'orange',color:'#ff9638',anim:'explosion',short:'КАБ',mapColor:'#ffd43b'},
+ fpv:{label:'FPV-дрон',icon:'fpv',theme:'orange',color:'#ff6b35',anim:'drone',short:'FPV',mapColor:'#4ade80'},
+ recon:{label:'Розвідувальний БпЛА',icon:'recon',theme:'orange',color:'#ff9638',anim:'drone',short:'РОЗВ',mapColor:'#38bdf8'},
+ lancet:{label:'«Ланцет»',icon:'lancet',theme:'orange',color:'#ff9638',anim:'drone',short:'ЛАНЦ',mapColor:'#2dd4bf'},
  clear:{label:'Відбій тривоги',icon:'clear',theme:'green',color:'#35d878',anim:'clear'},
  unknown:{label:'Немає актуальних даних',icon:'unknown',theme:'gray',color:'#8693a5',anim:'default'}
 };
@@ -35,8 +39,9 @@ function iconGroupNode(types,extraClass=''){
  for(const type of uniqueTypes(types))box.append(iconNode((TYPES[type]||TYPES.general).icon,(TYPES[type]||TYPES.general).label));
  return box;
 }
-let districts={},cities={},events=[],publicAdvisories=[],areaAdvisories=[],trajectories=[];
-const ALL_VALID_TYPES=['general','drone','fpv','jet_uav','molniya','banderol','missile','ballistic','kab','mixed'];
+let districts={},cities={},events=[],trackEvents=[],publicAdvisories=[],areaAdvisories=[],trajectories=[];
+const ALL_VALID_TYPES=['general','drone','fpv','jet_uav','molniya','banderol','cruise','missile','ballistic','kab','recon','lancet','mixed'];
+const THREAT_TYPES=ALL_VALID_TYPES.filter(t=>t!=='mixed');
 const validType=t=>ALL_VALID_TYPES.includes(t)?t:'general';
 const selected=()=>$('region').value;
 const selectedDistrict=()=>$('district-select').value||null;
@@ -150,15 +155,66 @@ function render(){
  if(!offline)Object.entries(cities).filter(([c,x])=>x.region===selected()).sort((a,b)=>a[0].localeCompare(b[0],'uk')).forEach(([c,x])=>{const state=getCityState(c,false),v=view(state),badges=civilReasonBadges(state),item=row(c,v.label+' · місто',v.color,badges.length?badges.map(b=>b.type):kind(state));item.tabIndex=0;item.setAttribute('role','button');const choose=()=>{ownLocation?.manualSelection();selectArea(x.region,CITY_CATALOG[c].district,c);render()};item.onclick=choose;item.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();choose()}};d.append(item)});
  if(!d.children.length)d.textContent='Немає окремих актуальних оголошень для районів і міст';
  d.scrollTop=districtScroll;
- const feed=$('feed'),feedScroll=feed.scrollTop;feed.replaceChildren();const filter=$('filter').value;
- if(!offline)events.filter(x=>filter==='all'||kind(x)===filter||x.threat_types.includes(filter)).slice(0,20).forEach(x=>{const v=view(x),types=x.threat_types.length?x.threat_types:kind(x),labels=x.threat_types.length?x.threat_types.map(t=>(TYPES[t]||TYPES.general).label).join(' / '):v.label;feed.append(row(labels+' · '+(x.city||x.district||name(x.region)),dateText(x.at_ms)+(x.district?' · '+name(x.region):''),v.color,types))});
- if(!feed.children.length)feed.textContent='Немає актуальних повідомлень за цим фільтром';
- feed.scrollTop=feedScroll;
+ renderFeed(offline);
  $('notice').textContent=offline?(lastError?'API OFFLINE: '+lastError:'Немає актуального зв’язку'):'Оголошені статуси адміністративних територій за повідомленнями каналів. Невідомий статус не означає відбій.';
  timer();
 }
 
+/* ---- Стрічка оголошень: офіційні тривоги + виявлені цілі, фільтр за типом ---- */
+const FEED_LIMIT=40;
+function eventTypes(x){
+ const k=kind(x);
+ const list=x.threat_types.length?x.threat_types:[k];
+ return k==='mixed'?[...new Set(['mixed',...list])]:list;
+}
+function feedMatches(x,f){
+ if(f==='all')return true;
+ const k=kind(x),types=eventTypes(x);
+ if(f==='clear')return k==='clear';
+ if(f==='mixed')return k==='mixed'||x.threat_types.length>1;
+ if(k==='clear')return false;
+ return types.includes(f);
+}
+function trackRow(x){
+ const v=TYPES[x.threat_type]||TYPES.general;
+ const head=(x.threat_type==='general'?'Повітряна ціль (тип не вказано)':v.label)+(x.count>1?' ×'+x.count:'');
+ const where=x.target?'→ '+x.target:x.current?'позиція: '+x.current:x.place;
+ const parts=[dateText(x.at_ms)];
+ if(x.launch)parts.push('запуск: '+x.launch);
+ if(x.target&&x.current)parts.push('зараз: '+x.current);
+ if(x.region)parts.push(name(x.region));
+ if(x.channel)parts.push('@'+x.channel);
+ const item=row(head+' · '+where,parts.join(' · '),v.mapColor||v.color,x.threat_type);
+ item.classList.add('feed-track');
+ return item;
+}
+function alertRow(x){
+ const v=view(x),types=eventTypes(x).filter(t=>t!=='mixed');
+ const labels=x.threat_types.length?x.threat_types.map(t=>(TYPES[t]||TYPES.general).label).join(' / '):v.label;
+ const area=x.place||x.city||x.district||name(x.region);
+ const sub=dateText(x.at_ms)+((x.district||x.place)?' · '+name(x.region):'')+(x.source==='alert'?' · офіційне попередження':'');
+ return row(labels+' · '+area,sub,v.color,types.length?types:kind(x));
+}
+function renderFeed(offline){
+ const feed=$('feed'),scroll=feed.scrollTop,f=$('filter').value||'all';
+ feed.replaceChildren();
+ if(!offline){
+  const merged=[...events.map(x=>({x,track:false})),...trackEvents.map(x=>({x,track:true}))]
+   .filter(({x})=>feedMatches(x,f)).sort((a,b)=>b.x.at_ms-a.x.at_ms).slice(0,FEED_LIMIT);
+  for(const {x,track} of merged)feed.append(track?trackRow(x):alertRow(x));
+ }
+ if(!feed.children.length)feed.textContent=offline?'Немає актуального зв’язку':'Немає актуальних повідомлень за цим фільтром';
+ feed.scrollTop=scroll;
+ const total=offline?0:events.length+trackEvents.length;
+ const label=$('feed-count');if(label)label.textContent=f==='all'?String(total):feed.querySelectorAll('.event').length+' з '+total;
+}
+const storage=(()=>{try{return window.localStorage}catch{return null}})();
+function restoreSelect(id,key){const el=$(id);try{const v=storage?.getItem(key);if(v&&[...el.options].some(o=>o.value===v))el.value=v;}catch{}}
+function rememberSelect(id,key){try{storage?.setItem(key,$(id).value)}catch{}}
+
 function decorateStaticUi(){
+ const keyBox=$('threat-key');
+ if(keyBox){keyBox.replaceChildren();for(const t of ['drone','jet_uav','molniya','banderol','cruise','missile','ballistic','kab','fpv','recon','lancet']){const v=TYPES[t],chip=document.createElement('span');chip.className='threat-key-item';chip.style.color=v.mapColor||v.color;chip.title=v.label;chip.append(iconNode(t,v.label,'threat-key-glyph'));const tx=document.createElement('span');tx.textContent=v.short;chip.append(tx);keyBox.append(chip);}}
  const heading=$('public-advisory-heading');
  if(heading){heading.replaceChildren();heading.append(iconNode('mixed','Загальні попередження','legend-glyph'));heading.append(document.createTextNode(' Загальні попередження'));}
  const legend=[['legend-alert','missile'],['legend-warning','drone'],['legend-clear','clear'],['legend-unknown','unknown']];
@@ -169,6 +225,7 @@ const alertSounds=new AlertSounds({button:$('sound'),note:$('sound-note'),unlock
  storage:(()=>{try{return window.localStorage}catch{return null}})(),contextFactory:()=>{const C=window.AudioContext||window.webkitAudioContext;return C?new C():null}});
 decorateStaticUi();
 alertSounds.unlock();
+function cleanTypes(list,fallback,status){if(status!=='active')return [];const arr=Array.isArray(list)&&list.length?list:[fallback];return [...new Set(arr.filter(t=>THREAT_TYPES.includes(t)&&t!=='general'))];}
 function clean(a){return {status:['active','ended','unknown'].includes(a?.status)?a.status:'unknown',scope:a?.scope==='district'?'district':null,threat_type:validType(a?.threat_type),threat_types:civilReasonList(a?.threat_types,a?.threat_type),last_reported_threat_types:civilReasonList(a?.last_reported_threat_types,a?.last_reported_threat_type),last_reported_threat_type:CIVIL_REASON_TYPES.concat(['mixed']).includes(a?.last_reported_threat_type)?a.last_reported_threat_type:null,last_reported_threat_at_ms:Number.isFinite(a?.last_reported_threat_at_ms)?a.last_reported_threat_at_ms:NaN,started_at_ms:Number.isFinite(a?.started_at_ms)?a.started_at_ms:NaN,ended_at_ms:Number.isFinite(a?.ended_at_ms)?a.ended_at_ms:NaN}}
 const regionNames=new Set(regions.map(([r])=>r));
 async function fetchAlerts(){const c=new AbortController(),timeout=setTimeout(()=>c.abort(),15000);try{const response=await fetch(API_URL,{cache:'no-store',signal:c.signal});if(!response.ok)throw Error('HTTP '+response.status);return await response.json()}finally{clearTimeout(timeout)}}
@@ -180,7 +237,9 @@ async function refresh(){
   const previousArea=selectedState(false),previousPublic=publicAdvisories.slice(),next={};for(const [r] of regions)next[r]=clean(data.regions[r]);
   const nextDistricts={};if(data.districts&&typeof data.districts==='object'&&!Array.isArray(data.districts))for(const [d,x] of Object.entries(data.districts))if(x&&regionNames.has(x.region))nextDistricts[d]={...clean(x),region:x.region};
   const nextCities={};if(data.cities&&typeof data.cities==='object'&&!Array.isArray(data.cities))for(const [c,x] of Object.entries(data.cities)){const m=Object.prototype.hasOwnProperty.call(CITY_CATALOG,c)?CITY_CATALOG[c]:null;if(m&&x&&m.region===x.region&&m.district===x.district)nextCities[c]={...clean(x),region:m.region,district:m.district};}
-  const nextEvents=Array.isArray(data.events)?data.events.filter(x=>x&&regionNames.has(x.region)&&['active','ended'].includes(x.status)&&Number.isFinite(x.at_ms)).map(x=>({...clean(x),region:x.region,district:typeof x.district==='string'?x.district:null,city:Object.prototype.hasOwnProperty.call(CITY_CATALOG,x.city)?x.city:null,at_ms:x.at_ms})).sort((a,b)=>b.at_ms-a.at_ms):[];
+  const nextEvents=Array.isArray(data.events)?data.events.filter(x=>x&&regionNames.has(x.region)&&['active','ended'].includes(x.status)&&Number.isFinite(x.at_ms)).map(x=>({...clean(x),threat_types:cleanTypes(x.threat_types,x.threat_type,x.status),region:x.region,district:typeof x.district==='string'?x.district:null,city:Object.prototype.hasOwnProperty.call(CITY_CATALOG,x.city)?x.city:null,place:typeof x.place==='string'?x.place.slice(0,80):null,source:x.source==='alert'?'alert':null,at_ms:x.at_ms})).sort((a,b)=>b.at_ms-a.at_ms):[];
+  const str=v=>typeof v==='string'&&v?v.slice(0,90):null;
+  trackEvents=Array.isArray(data.track_events)?data.track_events.filter(x=>x&&Number.isFinite(x.at_ms)&&str(x.place)).map(x=>({status:'active',threat_type:validType(x.threat_type),threat_types:[validType(x.threat_type)],count:Number.isFinite(x.count)?x.count:null,region:regionNames.has(x.region)?x.region:null,place:str(x.place),launch:str(x.launch),current:str(x.current),target:str(x.target),channel:typeof x.channel==='string'?x.channel.replace(/[^\w]/g,'').slice(0,40):null,at_ms:x.at_ms})):[];
   publicAdvisories=Array.isArray(data.public_advisories)?[...new Set(data.public_advisories.map(x=>x?.threat_type).filter(x=>CIVIL_REASON_TYPES.includes(x)))]:[];
   areaAdvisories=cleanAreaAdvisories(data.area_advisories,next,nextDistricts,nextCities);
   trajectories=Array.isArray(data.trajectories)?data.trajectories:[];
@@ -197,7 +256,8 @@ let ownLocation=null;
 const boundaryMap=map?new CivilBoundaryMap(map,regions,TYPES,{onSelect:(r,d)=>{ownLocation?.manualSelection();selectArea(r,d);render()}}):null;
 if(boundaryMap)boundaryMap.load();else $('geometry-status').textContent='Карта недоступна';
 if(map&&boundaryMap){ownLocation=new OwnLocation(map,boundaryMap,tg,{parents:BOUNDARY_PARENTS,label:name,onSelect:(r,d)=>{selectArea(r,d);render();}});ownLocation.start();}else{$('locate').disabled=true;$('location-status').textContent='Карта недоступна';}
-$('region').onchange=()=>{ownLocation?.manualSelection();selectArea(selected());render();};$('district-select').onchange=()=>{alertSounds.clearPending();ownLocation?.manualSelection();cityOptions();render();};$('city-select').onchange=()=>{alertSounds.clearPending();ownLocation?.manualSelection();render();};$('filter').onchange=render;
-$('trajectory-filter').onchange=()=>renderTrajectories();
-$('trajectory-reset').onclick=()=>{$('trajectory-filter').value='all';renderTrajectories();};
+$('region').onchange=()=>{ownLocation?.manualSelection();selectArea(selected());render();};$('district-select').onchange=()=>{alertSounds.clearPending();ownLocation?.manualSelection();cityOptions();render();};$('city-select').onchange=()=>{alertSounds.clearPending();ownLocation?.manualSelection();render();};$('filter').onchange=()=>{rememberSelect('filter','am-feed-filter');renderFeed(stale());};
+restoreSelect('filter','am-feed-filter');restoreSelect('trajectory-filter','am-map-filter');
+$('trajectory-filter').onchange=()=>{rememberSelect('trajectory-filter','am-map-filter');renderTrajectories();};
+$('trajectory-reset').onclick=()=>{$('trajectory-filter').value='all';rememberSelect('trajectory-filter','am-map-filter');renderTrajectories();};
 $('refresh').onclick=refresh;refresh();setInterval(timer,1000);setInterval(refresh,15000);setInterval(render,30000);

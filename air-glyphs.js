@@ -1,20 +1,41 @@
 'use strict';
+/*
+ * Піктограми типів загроз (24×24, колір = currentColor).
+ * Літальні апарати намальовані НОСОМ ВГОРУ: на карті значок повертається за курсом цілі
+ * (див. DIRECTIONAL_GLYPHS і trajectories.js).
+ */
 const ICON_SVGS=Object.freeze({
  sound_on:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3z"/><path d="M16 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/></svg>`,
  sound_off:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3zM16 9l5 6m0-6-5 6"/></svg>`,
- mixed:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 14H4L12 3z"></path><path d="M12 9v4"></path><circle cx="12" cy="16.5" r=".9" fill="currentColor" stroke="none"></circle></svg>`,
- general:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17v-5a5 5 0 0 1 10 0v5z" fill="currentColor" fill-opacity=".20"/><path d="M6 17h12v3H6z" fill="currentColor" fill-opacity=".12"/><path d="M12 2v2.5M3 6l2 2M21 6l-2 2M2 12h2M20 12h2"/><path d="M10 14v-2a2 2 0 0 1 2-2" stroke="currentColor" stroke-opacity=".85"/></svg>`,
- drone:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7" cy="8" r="2.4"></circle><circle cx="17" cy="8" r="2.4"></circle><circle cx="7" cy="16" r="2.4"></circle><circle cx="17" cy="16" r="2.4"></circle><path d="M9 8h6M7 10.4V13.6M17 10.4V13.6M9 16h6"></path><rect x="10" y="10" width="4" height="4" rx="1.1"></rect></svg>`,
- fpv:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6.5" cy="7.5" r="2.2"></circle><circle cx="17.5" cy="7.5" r="2.2"></circle><circle cx="6.5" cy="16.5" r="2.2"></circle><circle cx="17.5" cy="16.5" r="2.2"></circle><path d="M8.5 9 12 12l3.5-3M8.5 15 12 12l3.5 3"></path><circle cx="12" cy="12" r="2"></circle></svg>`,
- jet_uav:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 13.2 21 12l-6.2 4.1-.8 3.2-2.4-2.1-3 .8 1.6-3.3L3 13.2Z"></path><path d="m10.8 11 2.4-5.3 1.7 4.8"></path></svg>`,
- molniya:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8"></circle><path d="M13.2 5.8 9 12h3l-1.2 6.2L15 12h-3l1.2-6.2Z" fill="currentColor" fill-opacity=".12"></path><path d="M13.2 5.8 9 12h3l-1.2 6.2L15 12h-3l1.2-6.2Z"></path></svg>`,
- banderol:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="7" width="14" height="10" rx="2"></rect><path d="M9 7v10"></path><path d="M5 10h14"></path><path d="M12 10v7"></path></svg>`,
- missile:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.8 4.5c2.7 1.1 4.6 3 5.7 5.7l-4.1 4.1-5.7-5.7 4.1-4.1Z"></path><path d="M10.7 8.6 6.2 13.1"></path><path d="m8.6 15.3-1.9 1.9"></path><path d="m5.9 12.4 1.7 1.7"></path><path d="M14.7 9.3 18 6"></path><path d="M6.2 17.8 4 20l2.6-.6L6 16.8Z" fill="currentColor" fill-opacity=".14"></path></svg>`,
- ballistic:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 17c1.7-5.2 5.4-8.4 11.2-10"></path><path d="m14.2 5.4 2.8 1.5-2.2 2.2"></path><path d="M15.8 12.2c0 3.3-2.4 6.1-5.8 6.8"></path><circle cx="9" cy="19" r="2.2"></circle></svg>`,
- kab:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h3"></path><path d="M14.5 7.2 18 4.4"></path><path d="M8 8.5c0-2 1.6-3.5 3.6-3.5h.8A5.6 5.6 0 0 1 18 10.6c0 4.3-2.7 7.9-6 9.4-3.3-1.5-6-5.1-6-9.4A2.7 2.7 0 0 1 8 8.5Z"></path><path d="M12 10.2v3.1"></path><circle cx="12" cy="16.4" r=".8" fill="currentColor" stroke="none"></circle></svg>`,
- clear:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4.5 19 7v5.8c0 3.3-2.2 6.2-7 7.7-4.8-1.5-7-4.4-7-7.7V7l7-2.5Z"></path><path d="m8.8 12.4 2.1 2.1 4.4-4.7"></path></svg>`,
- unknown:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="7"></circle><path d="M12 8.2a2.6 2.6 0 0 1 2.6 2.5c0 1.5-1.4 2.1-2.2 2.8-.5.4-.8.9-.8 1.6"></path><circle cx="12" cy="17.6" r=".8" fill="currentColor" stroke="none"></circle></svg>`
+ mixed:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 14H4L12 3z" fill="currentColor" fill-opacity=".15"/><path d="M12 9v4"/><circle cx="12" cy="16.2" r=".9" fill="currentColor" stroke="none"/></svg>`,
+ general:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17v-5a5 5 0 0 1 10 0v5z" fill="currentColor" fill-opacity=".2"/><path d="M6 17h12v3H6z" fill="currentColor" fill-opacity=".12"/><path d="M12 2v2.5M3 6l2 2M21 6l-2 2M2 12h2M20 12h2"/><path d="M10 14v-2a2 2 0 0 1 2-2"/></svg>`,
+ // Ударний БпЛА Shahed-136 / «Герань-2»: дельта-крило, кілі на кінцях крил, штовхальний гвинт
+ drone:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.6 13.3 6.4 20.6 16.9v1.5l-7.2-1.6-.5 2.4h-1.8l-.5-2.4-7.2 1.6v-1.5L10.7 6.4Z" fill="currentColor" fill-opacity=".22"/><path d="M3.4 14.6v4.4M20.6 14.6v4.4"/><path d="M9.6 21.3h4.8"/><path d="M12 7v9" stroke-opacity=".55"/></svg>`,
+ // Реактивний БпЛА «Герань-3»: дельта + турбореактивний двигун зверху, вихлоп
+ jet_uav:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.4 13.3 6.3 20.6 16.6v1.5l-7.2-1.6H10.6l-7.2 1.6v-1.5L10.7 6.3Z" fill="currentColor" fill-opacity=".18"/><rect x="10.3" y="10.5" width="3.4" height="7.6" rx="1.4" fill="currentColor" fill-opacity=".45"/><path d="M3.4 14.3v4.2M20.6 14.3v4.2"/><path d="M11 19.6l-.7 2.6M12 19.6v3M13 19.6l.7 2.6"/></svg>`,
+ // БпЛА «Молнія»: простий планер з прямим крилом + блискавка
+ molniya:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.6 4.2 12 2.6l1.4 1.6V19h-2.8Z" fill="currentColor" fill-opacity=".2"/><path d="M3 10.2h18M7.6 19h8.8"/><path d="M18.6 12.4 16.8 16h2.3l-1.7 3.6" stroke-width="1.4"/></svg>`,
+ // Ракета-дрон «Бандероль»: корпус крилатої ракети, стріловидні крила, хвостові площини, бандаж
+ banderol:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.3c1.2 1 1.7 2.6 1.7 4.3V19h-3.4V6.6c0-1.7.5-3.3 1.7-4.3Z" fill="currentColor" fill-opacity=".22"/><path d="M10.3 10.4 4.2 14.2v1.2l6.1-2M13.7 10.4l6.1 3.8v1.2l-6.1-2"/><path d="M10.3 17.2 8 20.4h8l-2.3-3.2"/><path d="M10.3 7.6h3.4M10.3 9h3.4" stroke-width="1.1"/></svg>`,
+ // Крилата ракета (Х-101, «Калібр»): довгий тонкий корпус, пряме розкладне крило, хрестоподібний хвіст
+ cruise:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 1.6c.9.8 1.3 2.1 1.3 3.5v14.2h-2.6V5.1c0-1.4.4-2.7 1.3-3.5Z" fill="currentColor" fill-opacity=".22"/><path d="M10.7 11.6 2.8 12.8v1l7.9-.4M13.3 11.6l7.9 1.2v1l-7.9-.4"/><path d="M10.7 17.8 8.2 21.2M13.3 17.8l2.5 3.4M12 19.3v3"/></svg>`,
+ // Ракета (тип не уточнено)
+ missile:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2c2 2 3 4.6 3 7.6V17H9V9.6C9 6.6 10 4 12 2Z" fill="currentColor" fill-opacity=".22"/><path d="M9 12.6 6 17v2l3-1.6M15 12.6l3 4.4v2l-3-1.6"/><path d="M10.6 19.2 12 22.4l1.4-3.2"/><circle cx="12" cy="9" r="1.2"/></svg>`,
+ // Балістична ракета: траєкторія-дуга + бойова частина, що падає, точка ураження
+ ballistic:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.8 20.6C4.6 9 13 3.6 18 10.4" stroke-dasharray="2.2 2.2"/><path d="m17.2 9.6 3.4 1.1-1.3 5.6-2.6-.8Z" fill="currentColor" fill-opacity=".45"/><path d="M15.4 21.2h7M18.9 18.4v1.2"/></svg>`,
+ // КАБ з модулем планування (УМПК): корпус бомби, розкладні крила, хвостове оперення
+ kab:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.6c1.8 0 2.7 2.4 2.7 5.6v7.4c0 2.2-1.2 3.6-2.7 3.6s-2.7-1.4-2.7-3.6V8.2c0-3.2.9-5.6 2.7-5.6Z" fill="currentColor" fill-opacity=".24"/><path d="M9.3 9.6 2.8 13.2v1.1l6.5-2.2M14.7 9.6l6.5 3.6v1.1l-6.5-2.2"/><path d="M10.2 18.6 8.4 21.6h7.2l-1.8-3"/></svg>`,
+ // FPV-дрон: квадрокоптер з камерою
+ fpv:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.3 7.3l9.4 9.4M16.7 7.3l-9.4 9.4"/><circle cx="6" cy="6" r="2.7"/><circle cx="18" cy="6" r="2.7"/><circle cx="6" cy="18" r="2.7"/><circle cx="18" cy="18" r="2.7"/><rect x="9.6" y="9.6" width="4.8" height="4.8" rx="1.2" fill="currentColor" fill-opacity=".3"/><circle cx="12" cy="9" r=".9" fill="currentColor" stroke="none"/></svg>`,
+ // Розвідувальний БпЛА (Орлан, ZALA, Суперкам): планер з верхнім крилом + «око»
+ recon:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11.1 3.4 12 2.4l.9 1V19h-1.8Z" fill="currentColor" fill-opacity=".2"/><path d="M2.6 8.4h18.8M8.4 19h7.2"/><path d="M7.4 14.2c2.6-2.8 6.6-2.8 9.2 0-2.6 2.8-6.6 2.8-9.2 0Z" fill="currentColor" fill-opacity=".15"/><circle cx="12" cy="14.2" r="1.3" fill="currentColor" stroke="none"/></svg>`,
+ // «Ланцет»: тандемні Х-подібні крила
+ lancet:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 3.6 12 2.4l1 1.2v16.6h-2Z" fill="currentColor" fill-opacity=".25"/><path d="M6.6 6.2 17.4 10.4M17.4 6.2 6.6 10.4"/><path d="M5.6 14.2l12.8 5M18.4 14.2l-12.8 5"/></svg>`,
+ clear:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4.5 19 7v5.8c0 3.3-2.2 6.2-7 7.7-4.8-1.5-7-4.4-7-7.7V7l7-2.5Z"/><path d="m8.8 12.4 2.1 2.1 4.4-4.7"/></svg>`,
+ unknown:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="7"/><path d="M12 8.2a2.6 2.6 0 0 1 2.6 2.5c0 1.5-1.4 2.1-2.2 2.8-.5.4-.8.9-.8 1.6"/><circle cx="12" cy="17.6" r=".8" fill="currentColor" stroke="none"/></svg>`
 });
+/** Піктограми, які мають «ніс» і можуть повертатися за курсом. */
+const DIRECTIONAL_GLYPHS=new Set(['drone','jet_uav','molniya','banderol','cruise','missile','kab','recon','lancet']);
 const escapeHTML=value=>String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
 function iconHtml(key,label=''){
  const name=Object.prototype.hasOwnProperty.call(ICON_SVGS,key)?key:'general';
@@ -22,10 +43,9 @@ function iconHtml(key,label=''){
 }
 function iconNode(key,label='',extraClass=''){
  const wrap=document.createElement('span');
- wrap.className=`air-icon-wrap${extraClass?' '+extraClass:''}`;
  wrap.innerHTML=iconHtml(key,label);
  const node=wrap.firstElementChild;
  if(extraClass)node.classList.add(...extraClass.split(/\s+/).filter(Boolean));
  return node;
 }
-
+if(typeof module!=='undefined')module.exports={ICON_SVGS,DIRECTIONAL_GLYPHS};
