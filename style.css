@@ -591,3 +591,29 @@ body{padding-bottom:calc(var(--sheet-peek) + var(--sheet-bottom) + 24px)}
 .traj-compact .target-tag{display:none}
 .traj-compact .target-badge{transform:scale(.78)}
 .traj-compact .launch-site{transform:scale(.85)}
+
+/* ===== v25: анімація піктограм цілей ===== */
+.target-badge .air-icon svg{transform-origin:50% 50%}
+.target-badge.anim-drone .air-icon svg,.target-badge.anim-molniya .air-icon svg,.target-badge.anim-recon .air-icon svg,.target-badge.anim-lancet .air-icon svg,.target-badge.anim-general .air-icon svg{animation:g-wobble 1.8s ease-in-out infinite}
+.target-badge.anim-jet_uav .air-icon svg{animation:g-thrust .55s ease-in-out infinite alternate}
+.target-badge.anim-cruise .air-icon svg,.target-badge.anim-missile .air-icon svg,.target-badge.anim-banderol .air-icon svg{animation:g-thrust .8s ease-in-out infinite alternate}
+.target-badge.anim-ballistic .air-icon svg{animation:g-dive 1.1s ease-in infinite}
+.target-badge.anim-kab .air-icon svg{animation:g-glide 1.7s ease-in-out infinite}
+.target-badge.anim-fpv .air-icon svg{animation:g-jitter .32s linear infinite}
+@keyframes g-wobble{0%,100%{transform:translateY(0) rotate(-6deg)}50%{transform:translateY(-1.8px) rotate(6deg)}}
+@keyframes g-thrust{from{transform:translateY(1px);filter:drop-shadow(0 0 0 currentColor)}to{transform:translateY(-2.6px);filter:drop-shadow(0 0 4px currentColor)}}
+@keyframes g-dive{0%{transform:translate(-1px,-2px) scale(.8);opacity:.6}70%{transform:translate(1px,2px) scale(1.15);opacity:1}100%{transform:translate(1px,2px) scale(1.15);opacity:.7}}
+@keyframes g-glide{0%,100%{transform:translateY(-1.5px) scale(1)}50%{transform:translateY(2px) scale(.94)}}
+@keyframes g-jitter{0%,100%{transform:rotate(0)}25%{transform:rotate(7deg) translateX(.6px)}75%{transform:rotate(-7deg) translateX(-.6px)}}
+/* «пінг» навколо свіжих цілей (до 5 хв) */
+.target-badge.is-fresh::before{content:"";position:absolute;inset:-4px;border-radius:50%;border:2px solid var(--marker-color,#ff4545);animation:g-ping 1.9s ease-out infinite;pointer-events:none}
+@keyframes g-ping{0%{transform:scale(.85);opacity:.85}100%{transform:scale(1.9);opacity:0}}
+/* силует, що летить уздовж курсу */
+.traj-mover-wrap{background:none;border:0;pointer-events:none}
+.traj-mover{display:grid;place-items:center;width:22px;height:22px;color:var(--marker-color,#ff4545);filter:drop-shadow(0 0 3px #000) drop-shadow(0 0 5px var(--marker-color,#ff4545))}
+.traj-mover .air-icon{width:18px;height:18px;display:block}
+.traj-mover .air-icon svg{width:100%;height:100%;display:block}
+.traj-compact .traj-mover{transform:scale(.8)}
+.no-zone-pulse .target-badge .air-icon svg,.no-zone-pulse .target-badge::before{animation:none!important}
+@media(prefers-reduced-motion:reduce){.target-badge .air-icon svg,.target-badge::before{animation:none!important}.traj-mover{display:none}}
+.traj-mover[hidden]{display:none}

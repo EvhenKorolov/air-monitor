@@ -42,4 +42,20 @@ function cleanAreaAdvisories(rows,states,districts,cities,now=Date.now()){
  }
  return out;
 }
-if(typeof module!=='undefined')module.exports={civilReasonList,civilReasonBadges,cleanAreaAdvisories,civilMarkerContent};
+/* Фільтр типів (спільний для карти та стрічки). Групи: усі БпЛА, усі ракети. */
+const THREAT_GROUPS={uav_all:['drone','jet_uav','molniya','fpv','recon','lancet'],missile_all:['missile','cruise','ballistic','banderol']};
+function threatFilterMatch(types,f){
+ if(!f||f==='all')return true;
+ const list=(Array.isArray(types)?types:[types]).filter(t=>t&&t!=='mixed');
+ if(f==='general')return !list.length||list.every(t=>t==='general');
+ const want=THREAT_GROUPS[f]||[f];
+ return list.some(t=>want.includes(t));
+}
+/** Чи підпадає активний статус території під фільтр карти. */
+function stateFilterMatch(state,f){
+ if(!f||f==='all')return true;
+ if(!state||state.status!=='active')return false;
+ const types=[...(Array.isArray(state.threat_types)?state.threat_types:[]),state.threat_type,...civilReasonBadges(state).map(b=>b.type)];
+ return threatFilterMatch(types,f);
+}
+if(typeof module!=='undefined')module.exports={civilReasonList,civilReasonBadges,cleanAreaAdvisories,civilMarkerContent,threatFilterMatch,stateFilterMatch,THREAT_GROUPS};

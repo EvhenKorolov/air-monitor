@@ -63,7 +63,9 @@ function normalizeTrajectory(raw, validType = t => t || 'general') {
 }
 
 function trajMatchesFilter(item, filter) {
-  return !filter || filter === 'all' || item.type === filter || item.types.includes(filter);
+  if (!filter || filter === 'all') return true;
+  if (typeof threatFilterMatch === 'function') return threatFilterMatch([item.type, ...item.types], filter);
+  return item.type === filter || item.types.includes(filter);
 }
 
 /** Об'єднує однакові точки запуску з різних траєкторій. */
@@ -109,6 +111,13 @@ class TrajectoryLayer {
     map.getPane('trajectoryMarkers').style.zIndex = 640;    // над бейджами статусів (600), під власною позицією (650)
     this.renderer = L.svg({ pane: 'trajectoryLines', padding: 0.3 });
     this.group = L.layerGroup().addTo(map);
+    this.movers = [];
+    this.raf = null;
+    this.lastFrame = 0;
+    document.addEventListener('visibilitychange', () => this.syncLoop());
+    window.matchMedia?.('(prefers-reduced-motion: reduce)')?.addEventListener?.('change', () => this.syncLoop());
+    // кнопка «Пульсація» вмикає/вимикає і рух піктограм
+    new MutationObserver(() => this.syncLoop()).observe(map.getContainer(), { attributes: true, attributeFilter: ['class'] });
     // на дрібному масштабі — компактні значки без підписів
     const compact = () => map.getContainer().classList.toggle('traj-compact', map.getZoom() < 7);
     map.on('zoomend', compact);
@@ -165,7 +174,8 @@ class TrajectoryLayer {
   targetMarker(it, pos, heading, offset, opacity, now) {
     const v = this.style(it.type);
     const wrap = document.createElement('span');
-    wrap.className = 'target-badge' + (pos.role === 'target' ? ' is-course-only' : '');
+    wrap.className = 'target-badge anim-' + it.type + (pos.role === 'target' ? ' is-course-only' : '')
+      + (Number.isFinite(it.at_ms) && now - it.at_ms < 5 * 60000 ? ' is-fresh' : '');
     wrap.style.setProperty('--marker-color', v.color);
     wrap.style.opacity = opacity.toFixed(2);
     if (Number.isFinite(heading)) {
@@ -214,6 +224,53 @@ class TrajectoryLayer {
     return m;
   }
 
+  /* ---- Рухомі піктограми: силует летить уздовж лінії курсу від позиції до цілі ---- */
+  motionAllowed() {
+    return !document.hidden && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+      && !this.map.getContainer().classList.contains('no-zone-pulse');
+  }
+
+  addMover(it, from, to, heading) {
+    const v = this.style(it.type);
+    const box = document.createElement('span');
+    box.className = 'traj-mover';
+    box.style.setProperty('--marker-color', v.color);
+    if (this.icon) {
+      const g = this.icon(v.icon, '');
+      if (typeof DIRECTIONAL_GLYPHS !== 'undefined' && DIRECTIONAL_GLYPHS.has(v.icon)) g.style.transform = `rotate(${(heading + 90).toFixed(1)}deg)`;
+      box.append(g);
+    }
+    const marker = L.marker([from.lat, from.lon], {
+      pane: 'trajectoryMarkers', interactive: false, keyboard: false, zIndexOffset: 150,
+      icon: L.divIcon({ className: 'traj-mover-wrap', html: box, iconSize: [22, 22], iconAnchor: [11, 11] })
+    });
+    const speed = { ballistic: 2600, kab: 3400, cruise: 4200, missile: 4200, banderol: 4600, jet_uav: 5200, fpv: 4000 }[it.type] || 7000;
+    this.movers.push({ marker, box, from, to, period: speed, phase: Math.random() });
+    this.group.addLayer(marker);
+  }
+
+  frame(now) {
+    this.raf = null;
+    if (!this.motionAllowed() || !this.movers.length) return;
+    if (now - this.lastFrame >= 33) {          // ~30 кадрів/с достатньо
+      this.lastFrame = now;
+      for (const m of this.movers) {
+        const t = ((now / m.period) + m.phase) % 1;
+        const lat = m.from.lat + (m.to.lat - m.from.lat) * t, lon = m.from.lon + (m.to.lon - m.from.lon) * t;
+        m.marker.setLatLng([lat, lon]);
+        m.box.style.opacity = Math.min(1, t * 6, (1 - t) * 6).toFixed(2);
+      }
+    }
+    this.raf = requestAnimationFrame(n => this.frame(n));
+  }
+
+  syncLoop() {
+    const run = this.motionAllowed() && this.movers.length > 0;
+    for (const m of this.movers) m.box.hidden = !run;
+    if (run && !this.raf) this.raf = requestAnimationFrame(n => this.frame(n));
+    else if (!run && this.raf) { cancelAnimationFrame(this.raf); this.raf = null; }
+  }
+
   /** Перемальовує шар лише коли змінилися дані, фільтр або минула хвилина. */
   update(rawList, { filter = 'all', offline = false, now = Date.now() } = {}) {
     const items = offline ? [] : (Array.isArray(rawList) ? rawList : [])
@@ -224,6 +281,7 @@ class TrajectoryLayer {
     if (signature === this.signature) return this.stats;
     this.signature = signature;
     this.group.clearLayers();
+    this.movers = [];
 
     const sites = groupLaunchSites(items);
     for (const site of sites) this.group.addLayer(this.launchMarker(site, now));
@@ -270,6 +328,7 @@ class TrajectoryLayer {
         L.polyline([[from.lat, from.lon], [it.target.lat, it.target.lon]],
           { ...line, weight: 2.5, opacity: 0.9 * opacity, className: 'traj-course' }).addTo(this.group);
         this.group.addLayer(this.arrowHead(it.target, heading, v.color, opacity));
+        if (opacity > 0.5) this.addMover(it, from, it.target, heading);
       } else if (it.launch && it.current) {
         heading = this.screenAngle(it.launch, it.current);
       }
@@ -278,6 +337,7 @@ class TrajectoryLayer {
     });
 
     this.stats = { targets: items.length, launches: sites.length };
+    this.syncLoop();
     return this.stats;
   }
 }

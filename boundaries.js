@@ -79,8 +79,9 @@ class CivilBoundaryMap{
   this.loading=false;this.retry.hidden=this.loaded.oblast&&this.loaded.district;this.render(this.data);this.map.fire('civilboundariesloaded');
  }
  paint(layer,state,{selected=false,district=false,outline=false,label=''}){
-  const type=this.type(state),active=state.status==='active'&&!outline;
-  layer.setStyle({color:outline?'#95a7b8':type.color,fillColor:type.color,weight:selected?2:district?0.8:1.6,opacity:outline?.35:.85,fillOpacity:outline?0:active?.40:state.status==='ended'?.19:.09,dashArray:state.status==='unknown'&&!outline?'3 3':null});
+  const dim=!outline&&state.status==='active'&&!stateFilterMatch(state,this.data.filter);
+  const type=this.type(state),active=state.status==='active'&&!outline&&!dim;
+  layer.setStyle({color:outline?'#95a7b8':type.color,fillColor:type.color,weight:selected?2:district?0.8:1.6,opacity:outline?.35:dim?.3:.85,fillOpacity:outline?0:dim?.05:active?.40:state.status==='ended'?.19:.09,dashArray:(state.status==='unknown'&&!outline)||dim?'3 3':null});
   const el=layer.getElement();if(el){el.classList.toggle('civil-zone-active',active);el.classList.toggle('civil-zone-ballistic',active&&state.threat_type==='ballistic');el.style.setProperty('--zone-color',type.color);}
   const text=document.createElement('span');text.textContent=label+' · '+(outline?(state.status==='unknown'?'Немає окремих актуальних даних':type.label+' (статус області)'):type.label);layer.setTooltipContent(text);
  }
@@ -101,7 +102,7 @@ class CivilBoundaryMap{
   }
   if(!offline){
    const badge=(point,state,label,select)=>{
-    if(state?.status!=='active'||state.scope==='district')return;
+    if(state?.status!=='active'||state.scope==='district'||!stateFilterMatch(state,data.filter))return;
     const badge=civilMarkerContent(state,this.types);
     const marker=L.marker(point,{icon:L.divIcon({className:'civil-status-marker',html:badge.el,iconSize:[badge.width,badge.height],iconAnchor:[badge.width/2,badge.height/2]}),title:label+' · оголошений статус території'}).addTo(this.statusIcons);
     const tip=document.createElement('span');tip.textContent=label+' · '+badge.label+' · статус території, не місце загрози';marker.bindTooltip(tip);marker.on('click',select);
