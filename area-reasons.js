@@ -58,4 +58,29 @@ function stateFilterMatch(state,f){
  const types=[...(Array.isArray(state.threat_types)?state.threat_types:[]),state.threat_type,...civilReasonBadges(state).map(b=>b.type)];
  return threatFilterMatch(types,f);
 }
-if(typeof module!=='undefined')module.exports={civilReasonList,civilReasonBadges,cleanAreaAdvisories,civilMarkerContent,threatFilterMatch,stateFilterMatch,THREAT_GROUPS};
+/* ---- Рівні тривоги: червоний / жовтий / зелений ----
+ * Жовтий — загроза атаки БпЛА (окремі ударні чи розвідувальні дрони).
+ * Червоний — ракетна загроза, комбінована ракетно-дронова атака або масований наліт БпЛА.
+ * Зелений — тривоги немає або оголошено відбій. */
+const ALERT_LEVELS={
+ red:{label:'Червоний рівень',hint:'ракетна / комбінована загроза або масована атака БпЛА',color:'#ff3b3b',theme:'red'},
+ yellow:{label:'Жовтий рівень',hint:'загроза атаки БпЛА',color:'#ffc928',theme:'yellow'},
+ green:{label:'Тривоги немає',hint:'відбій або тривогу не оголошено',color:'#35d878',theme:'green'},
+ unknown:{label:'Немає актуальних даних',hint:'',color:'#8693a5',theme:'gray'}
+};
+const LEVEL_RED_TYPES=['missile','cruise','ballistic','banderol','kab'];
+const LEVEL_DRONE_TYPES=['drone','jet_uav','molniya','fpv','recon','lancet'];
+const MASSIVE_DRONES=8;
+/** state — статус території; counts — {тип: кількість цілей на цій території}. */
+function alertLevel(state,counts=null,offline=false){
+ if(offline||!state)return 'unknown';
+ if(state.status!=='active')return 'green';
+ const c=counts||{};
+ const types=[...(Array.isArray(state.threat_types)?state.threat_types:[]),state.threat_type];
+ const drones=LEVEL_DRONE_TYPES.reduce((n,t)=>n+(c[t]||0),0);
+ if(LEVEL_RED_TYPES.some(t=>c[t]>0||types.includes(t))||drones>=MASSIVE_DRONES)return 'red';
+ if(state.level==='red'||state.level==='yellow')return state.level;
+ if(drones>0||types.some(t=>LEVEL_DRONE_TYPES.includes(t)))return 'yellow';
+ return 'red';   // повітряна тривога без уточнення причини
+}
+if(typeof module!=='undefined')module.exports={alertLevel,ALERT_LEVELS,civilReasonList,civilReasonBadges,cleanAreaAdvisories,civilMarkerContent,threatFilterMatch,stateFilterMatch,THREAT_GROUPS};

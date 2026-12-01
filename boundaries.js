@@ -78,46 +78,43 @@ class CivilBoundaryMap{
   }));
   this.loading=false;this.retry.hidden=this.loaded.oblast&&this.loaded.district;this.render(this.data);this.map.fire('civilboundariesloaded');
  }
- paint(layer,state,{selected=false,district=false,outline=false,label=''}){
+ paint(layer,state,{selected=false,district=false,outline=false,label='',key=''}){
+  const offline=this.data.offline;
   const dim=!outline&&state.status==='active'&&!stateFilterMatch(state,this.data.filter);
-  const type=this.type(state),active=state.status==='active'&&!outline&&!dim;
-  layer.setStyle({color:outline?'#95a7b8':type.color,fillColor:type.color,weight:selected?2:district?0.8:1.6,opacity:outline?.35:dim?.3:.85,fillOpacity:outline?0:dim?.05:active?.40:state.status==='ended'?.19:.09,dashArray:(state.status==='unknown'&&!outline)||dim?'3 3':null});
-  const el=layer.getElement();if(el){el.classList.toggle('civil-zone-active',active);el.classList.toggle('civil-zone-ballistic',active&&state.threat_type==='ballistic');el.style.setProperty('--zone-color',type.color);}
+  // колір = рівень тривоги (червоний / жовтий / зелений), а не тип загрози
+  const lv=this.data.levelOf?this.data.levelOf(state,key,district):(state.status==='active'?'red':state.status==='ended'?'green':'unknown');
+  const L_=ALERT_LEVELS[lv]||ALERT_LEVELS.unknown,active=state.status==='active'&&!outline&&!dim;
+  const quiet=lv==='green'&&state.status!=='ended';
+  layer.setStyle({color:outline?'#95a7b8':L_.color,fillColor:L_.color,weight:selected?2.2:district?0.8:1.4,
+   opacity:outline?.35:dim?.3:quiet?.35:.85,
+   fillOpacity:outline?0:dim?.05:active?(lv==='red'?.42:.34):state.status==='ended'?.16:quiet?.05:.08,
+   dashArray:(lv==='unknown'&&!outline)||dim?'3 3':null});
+  const el=layer.getElement();if(el){el.classList.toggle('civil-zone-active',active);el.classList.toggle('civil-zone-ballistic',active&&lv==='red');el.style.setProperty('--zone-color',L_.color);}
   // Підказка лише там, де оголошено тривогу — щоб не перевантажувати карту
   if(state.status==='active'&&!dim){
-   const text=document.createElement('span');text.textContent=label+' · '+type.label+(outline?' (статус області)':'');
+   const reason=(this.types[state.threat_type]||this.types.general).label;
+   const text=document.createElement('span');text.textContent=label+' · '+L_.label+' · '+reason+(outline?' (статус області)':'');
    if(layer.getTooltip())layer.setTooltipContent(text);else layer.bindTooltip(text,{sticky:true});
   }else if(layer.getTooltip()){layer.closeTooltip();layer.unbindTooltip();}
  }
  render(data){
   this.data=data;const {states,districts,offline,selected}=data;
   this.statusIcons.clearLayers();
-  for(const [key,layers] of this.oblasts){const state=oblastState(states[key],offline);for(const l of layers)this.paint(l,state,{selected:key===selected,label:this.label(key)});}
+  for(const [key,layers] of this.oblasts){const state=oblastState(states[key],offline);for(const l of layers)this.paint(l,state,{selected:key===selected,label:this.label(key),key});}
   for(const [key,layers] of this.raions){const parent=BOUNDARY_PARENTS[key],region=states[parent]||UNKNOWN_ZONE,explicit=districts[key]?.region===parent?districts[key]:null;
    const state=selectedZoneState(states,districts,BOUNDARY_PARENTS,parent,key,offline);
    const own=!offline&&explicit&&!(region.status==='active'&&region.scope!=='district'&&explicit.status!=='active');
    const outline=!own&&this.oblasts.has(parent);
-   for(const l of layers)this.paint(l,state,{district:true,outline,label:key,selected:key===data.selectedDistrict});
+   for(const l of layers)this.paint(l,state,{district:true,outline,label:key,key,selected:key===data.selectedDistrict});
   }
   for(const [key,m] of this.markers){const region=offline?UNKNOWN_ZONE:states[key]||UNKNOWN_ZONE;
    const missingPartial=!offline&&region.scope==='district'&&!Object.entries(districts).some(([d,s])=>s.region===key&&s.status==='active'&&this.raions.has(d));
    const show=!this.oblasts.has(key)||missingPartial;if(show&&!this.map.hasLayer(m))m.addTo(this.map);else if(!show&&this.map.hasLayer(m))m.remove();
-   if(show){const t=this.type(region);m.setStyle({color:t.color,fillColor:t.color,fillOpacity:.30,dashArray:'3 3'});
+   if(show){const lv=data.levelOf?data.levelOf(region,key,false):'unknown',t=ALERT_LEVELS[lv]||ALERT_LEVELS.unknown;m.setStyle({color:t.color,fillColor:t.color,fillOpacity:.30,dashArray:'3 3'});
     if(region.status==='active'){const text=document.createElement('span');text.textContent=this.label(key)+' · '+t.label+' · межі недоступні, умовна позначка';if(!m.getTooltip())m.bindTooltip(text);else m.setTooltipContent(text);}
     else if(m.getTooltip()){m.closeTooltip();m.unbindTooltip();}}
   }
-  if(!offline){
-   const badge=(point,state,label,select)=>{
-    if(state?.status!=='active'||state.scope==='district'||!stateFilterMatch(state,data.filter))return;
-    const badge=civilMarkerContent(state,this.types);
-    const marker=L.marker(point,{icon:L.divIcon({className:'civil-status-marker',html:badge.el,iconSize:[badge.width,badge.height],iconAnchor:[badge.width/2,badge.height/2]}),title:label+' · оголошений статус території'}).addTo(this.statusIcons);
-    const tip=document.createElement('span');tip.textContent=label+' · '+badge.label+' · статус території, не місце загрози';marker.bindTooltip(tip);marker.on('click',select);
-   };
-   for(const [key,lat,lon] of this.regions)badge([lat,lon],oblastState(states[key],false),this.label(key),()=>this.onSelect(key));
-   for(const [key,layers] of this.raions){const state=districts[key];if(!state||!layers.length||state.region!==BOUNDARY_PARENTS[key])continue;
-    const bounds=layers[0].getBounds();if(bounds.isValid())badge(bounds.getCenter(),state,key,()=>this.onSelect(state.region,key));
-   }
-  }
+  // Значки повітряної тривоги на карті прибрано: рівень видно з кольору території.
   const missing=offline?0:Object.entries(districts).filter(([key,v])=>v.status==='active'&&!this.raions.has(key)).length;
   if(!this.loading)this.status.textContent=`Межі: ${this.oblasts.size}/${this.regionKeys.size} областей · ${this.raions.size}/${this.districtKeys.size} районів`+(missing?` · ${missing} активних районів без контуру`:'')+(!this.loaded.oblast||!this.loaded.district?' · частина меж недоступна':'');
  }

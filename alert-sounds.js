@@ -1,18 +1,26 @@
 'use strict';
 /* Sounds represent announced civil warnings, not actual object positions. */
+/* Кожен тип загрози має свій впізнаваний звук (синтез Web Audio, без файлів). */
 const ALERT_SOUND_PATTERNS=Object.freeze({
- general:{wave:'sine',notes:[[520,660,.20],[660,520,.20],[520,660,.20]]},
- drone:{wave:'triangle',notes:[[350,410,.16],[350,410,.16],[350,410,.16]]},
- jet_uav:{wave:'triangle',notes:[[560,920,.30],[920,560,.23]]},
+ general:{wave:'sine',notes:[[520,660,.20],[660,520,.20],[520,660,.20]]},                       // сирена
+ drone:{wave:'sawtooth',gain:.06,notes:[[150,158,.22],[150,158,.22],[150,158,.30]]},             // «мопед» Shahed
+ jet_uav:{wave:'triangle',notes:[[420,1250,.42],[1250,760,.20]]},                                 // реактивний свист
  molniya:{wave:'sine',notes:[[740,740,.09],[980,980,.09],[1240,1240,.13]]},
  banderol:{wave:'triangle',notes:[[420,420,.23],[680,680,.10],[420,420,.23]]},
+ cruise:{wave:'sawtooth',gain:.06,notes:[[260,560,.55],[560,380,.30]]},                           // гул крилатої ракети
  missile:{wave:'triangle',notes:[[480,820,.35],[480,820,.35]]},
- ballistic:{wave:'triangle',notes:[[1050,1050,.13],[1050,1050,.13],[1050,1050,.13],[650,1050,.26]]},
- kab:{wave:'sine',notes:[[330,220,.35],[330,220,.35]]},
+ ballistic:{wave:'square',gain:.07,notes:[[1150,1150,.10],[1150,1150,.10],[1150,1150,.10],[1150,1150,.10],[650,1250,.28]]}, // швидкі сигнали
+ kab:{wave:'sine',notes:[[1500,320,.95]]},                                                        // свист падіння
+ fpv:{wave:'square',gain:.05,notes:[[920,960,.05],[920,960,.05],[920,960,.05],[920,960,.05],[920,960,.05]]},
+ recon:{wave:'sine',notes:[[880,880,.12],[1320,1320,.16]]},
+ lancet:{wave:'square',gain:.06,notes:[[640,420,.12],[640,420,.12],[640,420,.12]]},
+ impact:{noise:{duration:.9,cutoff:850},wave:'sine',gain:.16,notes:[[95,38,.55]]},              // вибух: шум + глухий удар
+ pvo:{wave:'square',gain:.06,notes:[[520,1550,.10],[520,1550,.10],[880,1880,.14]]},               // постріли ППО
  mixed:{wave:'sine',notes:[[500,750,.17],[850,550,.17],[500,900,.22]]},
  clear:{wave:'sine',notes:[[440,440,.16],[554,554,.16],[660,660,.28]]}
 });
-const SOUND_PRIORITY=['ballistic','missile','jet_uav','banderol','kab','drone','molniya','mixed','general','clear'];
+const SOUND_PRIORITY=['ballistic','cruise','missile','impact','jet_uav','banderol','kab','drone','molniya','fpv','lancet','recon','pvo','mixed','general','clear'];
+const SOUND_MAX_PER_BATCH=3;
 const SOUND_KEY='air-monitor.sound.enabled.v1';
 function soundTypes(state){
  if(state?.status!=='active')return [];
@@ -85,19 +93,29 @@ class AlertSounds{
   const c=this.context;let at=Math.max(c.currentTime+.025,this.nextAt);
   // Bound the queue: never build a long backlog of delayed warnings.
   if(at-c.currentTime>7)return;
-  for(const type of [...new Set(types)]){
+  for(const type of [...new Set(types)].slice(0,SOUND_MAX_PER_BATCH)){
    const p=ALERT_SOUND_PATTERNS[type];if(!p)continue;
+   if(p.noise){
+    // вибух: білий шум, що згасає, через НЧ-фільтр
+    const len=Math.floor(c.sampleRate*p.noise.duration),buf=c.createBuffer(1,len,c.sampleRate),d=buf.getChannelData(0);
+    for(let i=0;i<len;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/len,2.2);
+    const src=c.createBufferSource(),f=c.createBiquadFilter(),g=c.createGain();
+    src.buffer=buf;f.type='lowpass';f.frequency.setValueAtTime(p.noise.cutoff,at);f.frequency.exponentialRampToValueAtTime(120,at+p.noise.duration);
+    g.gain.setValueAtTime(.42,at);g.gain.exponentialRampToValueAtTime(.001,at+p.noise.duration);
+    src.connect(f);f.connect(g);g.connect(c.destination);this.nodes.add(src);
+    src.onended=()=>{this.nodes.delete(src);src.disconnect();f.disconnect();g.disconnect()};src.start(at);src.stop(at+p.noise.duration+.02);
+   }
    for(const [start,end,duration] of p.notes){
     const o=c.createOscillator(),g=c.createGain();o.type=p.wave;
     o.frequency.setValueAtTime(start,at);o.frequency.linearRampToValueAtTime(end,at+duration);
-    g.gain.setValueAtTime(.001,at);g.gain.linearRampToValueAtTime(.10,at+.018);g.gain.exponentialRampToValueAtTime(.001,at+duration);
+    g.gain.setValueAtTime(.001,at);g.gain.linearRampToValueAtTime(p.gain||.10,at+.018);g.gain.exponentialRampToValueAtTime(.001,at+duration);
     o.connect(g);g.connect(c.destination);this.nodes.add(o);
     o.onended=()=>{this.nodes.delete(o);o.disconnect();g.disconnect()};o.start(at);o.stop(at+duration+.01);at+=duration+.085;
    }
-   at+=.23;
+   at+=p.noise?Math.max(.1,p.noise.duration-.4):.23;
   }
   this.nextAt=at;
  }
  stop(){for(const o of this.nodes){try{o.stop()}catch{}}this.nodes.clear();this.nextAt=0;}
 }
-if(typeof module!=='undefined')module.exports={ALERT_SOUND_PATTERNS,SOUND_PRIORITY,soundTypes,warningSoundChanges,AlertSounds};
+if(typeof module!=='undefined')module.exports={ALERT_SOUND_PATTERNS,SOUND_PRIORITY,SOUND_MAX_PER_BATCH,soundTypes,warningSoundChanges,AlertSounds};

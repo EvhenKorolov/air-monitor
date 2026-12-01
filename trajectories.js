@@ -88,6 +88,8 @@ function normalizeTrajectory(raw, validType = t => t || 'general') {
     started_ms: Number.isFinite(Number(raw.started_ms)) && Number(raw.started_ms) > 0 ? Math.min(Number(raw.started_ms), Number.isFinite(at) ? at : Infinity) : (Number.isFinite(at) ? at : NaN),
     course_text: typeof raw.course_text === 'string' ? raw.course_text : '',
     count: Number.isFinite(raw.count) && raw.count > 1 ? Math.min(raw.count, 99) : null,
+    speed_kmh: Number.isFinite(Number(raw.speed_kmh)) && Number(raw.speed_kmh) > 0 ? Math.round(Number(raw.speed_kmh)) : null,
+    speed_measured: raw.speed_measured === true,
     sources: Array.isArray(raw.sources) ? raw.sources.filter(x => typeof x === 'string').slice(0, 6) : [],
     direction: typeof raw.direction === 'string' ? raw.direction : '',
     snippet: typeof raw.snippet === 'string' ? raw.snippet : ''
@@ -127,6 +129,25 @@ function trajDuration(ms) {
   if (!Number.isFinite(ms) || ms < 0) ms = 0;
   const s = Math.floor(ms / 1000), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, sec = s % 60;
   return (h ? h + ':' + String(m).padStart(2, '0') : String(m)) + ':' + String(sec).padStart(2, '0');
+}
+
+/** Відстань по прямій (км). */
+function trajKm(a, b) {
+  const r = Math.PI / 180, dLat = (b.lat - a.lat) * r, dLon = (b.lon - a.lon) * r;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(dLon / 2) ** 2;
+  return 12742 * Math.asin(Math.sqrt(h));
+}
+
+/** «≈185 км/год», «до цілі ~7 хв» для цілі з відомою швидкістю. */
+function trajSpeedInfo(it) {
+  if (!it.speed_kmh) return null;
+  const from = it.current, to = it.target && it.target.role === 'target' ? it.target : null;
+  let eta = null;
+  if (from && to) {
+    const km = trajKm(from, to);
+    if (km > 1) eta = Math.max(1, Math.round(km / it.speed_kmh * 60));
+  }
+  return { kmh: it.speed_kmh, measured: it.speed_measured, eta };
 }
 
 function trajAgeText(at, now) {
@@ -259,6 +280,13 @@ class TrajectoryLayer {
     timer.className = 'target-timer';
     timer.textContent = trajDuration(now - it.started_ms);
     clock.append(found, timer);
+    const sp = trajSpeedInfo(it);
+    if (sp) {
+      const speed = document.createElement('span');
+      speed.className = 'target-speed' + (sp.measured ? ' is-measured' : '');
+      speed.textContent = (sp.measured ? '' : '≈') + sp.kmh + ' км/г' + (sp.eta ? ' · ' + sp.eta + ' хв' : '');
+      clock.append(speed);
+    }
     wrap.append(clock);
     this.timers.push({ el: timer, start: it.started_ms });
     if (it.count) {
@@ -283,6 +311,8 @@ class TrajectoryLayer {
       where,
       course,
       it.launch && pos !== it.launch ? 'Звідки: ' + it.launch.label : '',
+      (sp => sp ? `Швидкість ${sp.measured ? '' : '≈'}${sp.kmh} км/год (${sp.measured ? 'за зміною позиції в повідомленнях' : 'типова для цього типу'})`
+        + (sp.eta ? ` · до цілі ≈ ${sp.eta} хв` : '') : '')(trajSpeedInfo(it)),
       (z => z ? `Зона можливого ураження ≈ ${z.coreKm.toFixed(1)} км, відхилення до ${z.outerKm.toFixed(0)} км (орієнтовно)` : '')(impactZone(it)),
       'Виявлено о ' + trajClock(it.started_ms) + ' · останнє оновлення: ' + trajAgeText(it.at_ms, now) + (it.sources.length ? ' · джерела: ' + it.sources.map(x => '@' + x).join(', ') : ''),
       it.snippet ? '«' + it.snippet + '»' : ''

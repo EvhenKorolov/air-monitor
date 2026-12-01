@@ -690,3 +690,18 @@ body{padding-bottom:calc(var(--sheet-peek) + var(--sheet-bottom) + 24px)}
 @keyframes pvo-lock{0%,100%{transform:scale(.8);opacity:.6}50%{transform:scale(1.15);opacity:1}}
 .no-zone-pulse .pvo-line,.no-zone-pulse .pvo-intercept{animation:none!important}
 @media(prefers-reduced-motion:reduce){.pvo-line,.pvo-intercept{animation:none!important}.pvo-missile{display:none}}
+
+/* ===== v30: рівні тривоги, лічильники цілей ===== */
+.threat-counts{margin:10px 0;padding:10px 12px;border-radius:14px;background:rgba(15,23,38,.55);border:1px solid rgba(148,163,184,.18)}
+.threat-counts-head{font-size:12px;font-weight:700;color:#cbd5e1;margin-bottom:8px}
+.threat-counts-list{display:flex;flex-wrap:wrap;gap:6px}
+.threat-count-chip{display:inline-flex;align-items:center;gap:5px;padding:4px 8px 4px 6px;border-radius:999px;background:color-mix(in srgb,var(--chip-color) 14%,transparent);border:1px solid color-mix(in srgb,var(--chip-color) 45%,transparent);color:var(--chip-color);font-size:11px;font-weight:700}
+.threat-count-chip b{font-size:13px;color:#fff}
+.threat-count-glyph{width:18px;height:18px;display:inline-block}
+.threat-count-glyph svg{width:100%;height:100%}
+.legend-levels{display:flex;flex-wrap:wrap;gap:6px 12px;margin-top:6px;font-size:11px;color:#cbd5e1}
+.legend-levels span{display:inline-flex;align-items:center;gap:5px}
+.legend-levels i{width:12px;height:12px;border-radius:3px;display:inline-block}
+.target-speed{color:#cbd5e1;font-weight:700}
+.target-speed::before{content:"➤ ";opacity:.7}
+.target-speed.is-measured{color:#7dd3fc}
