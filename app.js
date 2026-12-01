@@ -72,6 +72,9 @@ function getCityState(city,offline=stale()){
 function selectedState(offline=stale()){const c=selectedCity();return c?getCityState(c,offline):selectedZoneState(states,districts,BOUNDARY_PARENTS,selected(),selectedDistrict(),offline)}
 const cityLayer=map?L.layerGroup().addTo(map):null;
 const trajectoryLayer=map?new TrajectoryLayer(map,TYPES,{validType,icon:(k,l)=>iconNode(k,l)}):null;
+const impactLayer=map&&typeof ImpactLayer==='function'?new ImpactLayer(map,{types:TYPES}):null;
+let impacts=[];
+function renderImpacts(offline=stale()){if(impactLayer)impactLayer.update(impacts,{filter:mapFilter(),offline,validType});}
 function renderTrajectories(offline=stale()){
  const filter=mapFilter();
  const stats=trajectoryLayer?trajectoryLayer.update(trajectories,{filter,offline}):{targets:0,launches:0};
@@ -154,6 +157,7 @@ function render(){
  if(boundaryMap)boundaryMap.render({states,districts,offline,selected:selected(),selectedDistrict:district,filter:mapFilter()});
  renderCities(offline);
  renderTrajectories(offline);
+ renderImpacts(offline);
  const d=$('districts'),districtScroll=d.scrollTop;d.replaceChildren();
  if(!offline)Object.entries(districts).filter(([,x])=>x.region===selected()).sort((a,b)=>a[0].localeCompare(b[0],'uk')).forEach(([label,x])=>{const v=view(x),badges=civilReasonBadges(x);d.append(row(label,v.label+(badges.some(b=>b.previous)?' · є раніше зазначені причини':''),v.color,badges.length?badges.map(b=>b.type):kind(x)))});
  if(!offline)Object.entries(cities).filter(([c,x])=>x.region===selected()).sort((a,b)=>a[0].localeCompare(b[0],'uk')).forEach(([c,x])=>{const state=getCityState(c,false),v=view(state),badges=civilReasonBadges(state),item=row(c,v.label+' · місто',v.color,badges.length?badges.map(b=>b.type):kind(state));item.tabIndex=0;item.setAttribute('role','button');const choose=()=>{ownLocation?.manualSelection();selectArea(x.region,CITY_CATALOG[c].district,c);render()};item.onclick=choose;item.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();choose()}};d.append(item)});
@@ -199,17 +203,30 @@ function alertRow(x){
  const sub=dateText(x.at_ms)+((x.district||x.place)?' · '+name(x.region):'')+(x.source==='alert'?' · офіційне попередження':'');
  return row(labels+' · '+area,sub,v.color,types.length?types:kind(x));
 }
+function impactRow(x){
+ const k=IMPACT_KINDS[x.kind];
+ const parts=[dateText(x.updated_ms)];
+ if(x.reports>1)parts.push(x.reports+' повідомл.');
+ if(x.cause)parts.push('від: '+(TYPES[x.cause]||TYPES.general).label);
+ if(x.precision==='channel')parts.push('місце не названо');
+ if(x.sources.length)parts.push('@'+x.sources[0]);
+ const item=row(k.label+' · '+x.label,parts.join(' · '),k.color,'impact');
+ item.classList.add('feed-impact');
+ return item;
+}
+function impactFeedRows(){return typeof impactClean==='function'?impacts.map(r=>impactClean(r,validType)).filter(Boolean).map(x=>({...x,at_ms:x.updated_ms})):[]}
 function renderFeed(offline){
  const feed=$('feed'),scroll=feed.scrollTop,f=$('filter').value||'all';
  feed.replaceChildren();
  if(!offline){
-  const merged=[...events.map(x=>({x,track:false})),...trackEvents.map(x=>({x,track:true}))]
-   .filter(({x})=>feedMatches(x,f)).sort((a,b)=>b.x.at_ms-a.x.at_ms).slice(0,FEED_LIMIT);
-  for(const {x,track} of merged)feed.append(track?trackRow(x):alertRow(x));
+  const booms=impactFeedRows().filter(x=>f==='all'||f==='impact'||(x.cause&&threatFilterMatch([x.cause],f))).map(x=>({x,kind:'impact'}));
+  const merged=[...(f==='impact'?[]:[...events.map(x=>({x,kind:'alert'})),...trackEvents.map(x=>({x,kind:'track'}))].filter(({x})=>feedMatches(x,f))),...booms]
+   .sort((a,b)=>b.x.at_ms-a.x.at_ms).slice(0,FEED_LIMIT);
+  for(const {x,kind} of merged)feed.append(kind==='track'?trackRow(x):kind==='impact'?impactRow(x):alertRow(x));
  }
  if(!feed.children.length)feed.textContent=offline?'Немає актуального зв’язку':'Немає актуальних повідомлень за цим фільтром';
  feed.scrollTop=scroll;
- const total=offline?0:events.length+trackEvents.length;
+ const total=offline?0:events.length+trackEvents.length+impacts.length;
  const label=$('feed-count');if(label)label.textContent=f==='all'?String(total):feed.querySelectorAll('.event').length+' з '+total;
 }
 const storage=(()=>{try{return window.localStorage}catch{return null}})();
@@ -248,6 +265,7 @@ async function refresh(){
   publicAdvisories=Array.isArray(data.public_advisories)?[...new Set(data.public_advisories.map(x=>x?.threat_type).filter(x=>CIVIL_REASON_TYPES.includes(x)))]:[];
   areaAdvisories=cleanAreaAdvisories(data.area_advisories,next,nextDistricts,nextCities);
   trajectories=Array.isArray(data.trajectories)?data.trajectories:[];
+  impacts=Array.isArray(data.impacts)?data.impacts:[];
   states=next;districts=nextDistricts;cities=nextCities;events=nextEvents;updated=data.updated_at_ms;failed=false;lastError='';
   const currentArea=selectedState(false);
   const sounds=warningSoundChanges(previousArea,currentArea,previousPublic,publicAdvisories);
@@ -262,6 +280,9 @@ const boundaryMap=map?new CivilBoundaryMap(map,regions,TYPES,{onSelect:(r,d)=>{o
 if(boundaryMap)boundaryMap.load();else $('geometry-status').textContent='Карта недоступна';
 if(map&&boundaryMap){ownLocation=new OwnLocation(map,boundaryMap,tg,{parents:BOUNDARY_PARENTS,label:name,onSelect:(r,d)=>{selectArea(r,d);render();}});ownLocation.start();}else{$('locate').disabled=true;$('location-status').textContent='Карта недоступна';}
 $('region').onchange=()=>{ownLocation?.manualSelection();selectArea(selected());render();};$('district-select').onchange=()=>{alertSounds.clearPending();ownLocation?.manualSelection();cityOptions();render();};$('city-select').onchange=()=>{alertSounds.clearPending();ownLocation?.manualSelection();render();};$('filter').onchange=()=>{rememberSelect('filter','am-feed-filter');renderFeed(stale());};
+(()=>{const box=$('boom-toggle');if(!box)return;try{box.checked=storage?.getItem('am-boom')!=='0'}catch{}
+ impactLayer?.setVisible(box.checked);
+ box.onchange=()=>{try{storage?.setItem('am-boom',box.checked?'1':'0')}catch{}impactLayer?.setVisible(box.checked);renderImpacts();};})();
 (()=>{const box=$('impact-toggle');if(!box)return;try{box.checked=storage?.getItem('am-impact')!=='0'}catch{}
  trajectoryLayer?.setZonesVisible(box.checked);
  box.onchange=()=>{try{storage?.setItem('am-impact',box.checked?'1':'0')}catch{}trajectoryLayer?.setZonesVisible(box.checked);renderTrajectories();};})();
