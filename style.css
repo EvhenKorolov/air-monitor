@@ -489,3 +489,89 @@ body{padding-bottom:calc(var(--sheet-peek) + var(--sheet-bottom) + 24px)}
 .icon-cluster{display:inline-flex;align-items:center;gap:4px;flex-wrap:nowrap}
 #advisory-icons .air-icon,.legend-item .air-icon,.event-main .air-icon,.civil-status-badge .air-icon,.icon .air-icon{color:inherit}
 @media(prefers-reduced-motion:reduce){.icon .icon-cluster,.event-glyphs,.advisory-chip,.legend-item{animation:none!important;transition:none!important}}
+
+/* v22: SVG civil-status marker glass surface; do not animate Leaflet's position. */
+.civil-status-badge.glyph-v22{color:var(--status-color,#8693a5);background:linear-gradient(145deg,rgba(35,47,62,.85),rgba(9,14,24,.72));border:1.5px solid var(--status-color,#8693a5);box-shadow:inset 0 1px 1px #ffffff38,0 2px 7px #0009;backdrop-filter:blur(5px);-webkit-backdrop-filter:blur(5px);overflow:visible}
+.civil-status-badge.glyph-v22 .status-glyph{width:21px;height:21px;opacity:.98;filter:drop-shadow(0 0 3px currentColor);}
+.civil-status-badge.glyph-v22 .status-glyph svg *{vector-effect:none}
+.civil-status-badge.glyph-v22::after{opacity:.5}
+.civil-status-badge.glyph-v22[data-active="true"]::before{content:"";position:absolute;inset:-2px;border-radius:inherit;border:1px solid currentColor;pointer-events:none;animation:glyph-halo 2.5s ease-out infinite}
+.civil-status-badge.glyph-v22[data-active="true"] .status-glyph{animation:glyph-breathe 2.5s ease-in-out infinite}
+.civil-status-badge.glyph-v22.previous-reason{border-style:dashed;opacity:.76}
+@keyframes glyph-halo{0%{transform:scale(1);opacity:.6}75%,100%{transform:scale(1.19);opacity:0}}
+@keyframes glyph-breathe{0%,100%{opacity:.85}50%{opacity:1}}
+.no-zone-pulse .glyph-v22::before,.no-zone-pulse .glyph-v22 .status-glyph{animation:none!important}
+@media(prefers-reduced-motion:reduce){.glyph-v22::before,.glyph-v22 .status-glyph,#threat-icon,.icon-wrap::after{animation:none!important}}
+.legend-item .air-icon{color:var(--legend-color,#b9c5d5)}
+#legend-alert{--legend-color:#ff4545}#legend-warning{--legend-color:#ff9638}#legend-clear{--legend-color:#35d878}#legend-unknown{--legend-color:#a1aebe}
+#sound{display:flex;align-items:center;gap:8px}#sound .air-icon{width:19px;height:19px}
+
+.build-label{font-size:9px;opacity:.65;margin-left:4px;white-space:nowrap}
+
+/* v22: match the dark glass icon swatches at actual Leaflet marker size. */
+.civil-badge-group{gap:4px}
+.civil-status-badge.glyph-v22{
+ width:36px;height:36px;box-sizing:border-box;
+ background:#101722e8;
+ background:radial-gradient(circle at 42% 35%,color-mix(in srgb,var(--status-color) 17%,#101722) 0%,#101722e8 72%);
+ border:1.5px solid var(--status-color); color:var(--status-color);
+ box-shadow:0 0 0 3px color-mix(in srgb,var(--status-color) 9%,transparent),0 2px 6px #0009;
+ backdrop-filter:none;-webkit-backdrop-filter:none;overflow:visible;
+}
+.civil-status-badge.glyph-v22::after{
+ inset:3px; border:1px solid transparent;border-top-color:#ffffff35;
+ background:none;opacity:1;transform:rotate(-35deg);z-index:0;
+}
+.civil-status-badge.glyph-v22 .status-glyph{
+ width:25px;height:25px;color:var(--status-color);opacity:1;
+ filter:none;z-index:1;
+}
+.civil-status-badge.glyph-v22 .status-glyph svg{stroke:var(--status-color);overflow:visible}
+.civil-status-badge.glyph-v22[data-active="true"] .status-glyph{animation:status-glass-breathe 3s ease-in-out infinite}
+@keyframes status-glass-breathe{0%,100%{opacity:.92}50%{opacity:1}}
+.civil-status-badge.glyph-v22[data-active="true"]::before{animation:glyph-halo 3s ease-out infinite}
+.civil-status-badge.glyph-v22.previous-reason{border-style:dashed;opacity:.76}
+.no-zone-pulse .glyph-v22::before,.no-zone-pulse .glyph-v22 .status-glyph{animation:none!important}
+@media(prefers-reduced-motion:reduce){.glyph-v22::before,.glyph-v22 .status-glyph{animation:none!important}}
+
+/* ===== Траєкторії, точки запуску, позиції цілей ===== */
+.trajectory-legend-panel{margin:10px;padding:10px 12px;border-radius:12px;background:rgba(15,23,38,.82);border:1px solid rgba(148,163,184,.22);color:#e2e8f0;font-size:12px}
+.trajectory-legend-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;font-weight:600}
+.trajectory-legend-count{font-size:11px;padding:2px 8px;border-radius:999px;background:rgba(56,189,248,.14);color:#7dd3fc;white-space:nowrap}
+.trajectory-legend-items{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center}
+.trajectory-legend-item{display:inline-flex;align-items:center;gap:6px;line-height:1.25}
+.swatch-launch{position:relative;width:14px;height:14px;flex:0 0 auto;border-radius:50%;border:2px solid #ff2a55;background:#0c121d}
+.swatch-launch:after{content:"";position:absolute;inset:3px;border-radius:50%;background:#ff2a55}
+.swatch-passed{width:20px;border-top:3px solid #ff9638;flex:0 0 auto}
+.swatch-course{width:20px;border-top:3px dashed #ff9638;flex:0 0 auto}
+.swatch-target{width:14px;height:14px;border-radius:50%;border:2px solid #ff9638;background:#0c121d;flex:0 0 auto}
+.trajectory-filter-row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:8px;padding-top:8px;border-top:1px solid rgba(148,163,184,.16)}
+.trajectory-filter-label{display:inline-flex;align-items:center;gap:8px;color:#cbd5e1}
+.trajectory-filter-select{background:#0f1726;color:#f8fafc;border:1px solid rgba(148,163,184,.28);border-radius:8px;padding:4px 8px;font-size:12px}
+
+/* Лінії: суцільна — пройдений шлях, пунктир — курс (рух пунктиру показує напрямок) */
+.traj-course{stroke-dasharray:9 7;animation:traj-flow 1.2s linear infinite}
+@keyframes traj-flow{to{stroke-dashoffset:-32}}
+
+.traj-arrow-wrap,.launch-site-wrap,.target-badge-wrap{background:none;border:0}
+.traj-arrow{display:block;width:16px;height:16px;filter:drop-shadow(0 0 2px #000)}
+.traj-arrow svg{display:block;width:100%;height:100%}
+
+/* Точка запуску */
+.launch-site{position:relative;display:block;width:26px;height:26px;border-radius:50%;border:2.5px solid var(--launch-color,#ff2a55);background:#0c121dcc;box-shadow:0 0 10px color-mix(in srgb,var(--launch-color,#ff2a55) 60%,transparent)}
+.launch-site-core{position:absolute;inset:6px;border-radius:50%;background:var(--launch-color,#ff2a55)}
+.launch-site:before{content:"";position:absolute;inset:-6px;border-radius:50%;border:2px solid var(--launch-color,#ff2a55);opacity:0;animation:launch-ring 2.2s ease-out infinite}
+@keyframes launch-ring{0%{transform:scale(.7);opacity:.8}100%{transform:scale(1.5);opacity:0}}
+
+/* Ціль */
+.target-badge{position:relative;display:grid;place-items:center;width:34px;height:34px;border-radius:50%;color:var(--marker-color,#ff4545);background:radial-gradient(circle at 35% 30%,color-mix(in srgb,var(--marker-color,#ff4545) 28%,#0f1724),#0c121d 75%);border:2.5px solid var(--marker-color,#ff4545);box-shadow:0 0 12px color-mix(in srgb,var(--marker-color,#ff4545) 55%,transparent),0 2px 8px #000a}
+.target-badge.is-course-only{border-style:dashed;background:#0c121dcc}
+.target-badge .air-icon{width:19px;height:19px;color:var(--marker-color,#ff4545)}
+.target-heading{position:absolute;inset:-9px;pointer-events:none}
+.target-heading:after{content:"";position:absolute;right:0;top:50%;margin-top:-5px;border-left:8px solid var(--marker-color,#ff4545);border-top:5px solid transparent;border-bottom:5px solid transparent;filter:drop-shadow(0 0 2px #000)}
+
+.traj-tip{display:grid;gap:2px;max-width:260px;white-space:normal;font-size:12px;line-height:1.35}
+.traj-tip strong{font-size:12.5px}
+
+.no-zone-pulse .traj-course,.no-zone-pulse .launch-site:before{animation:none!important}
+@media(prefers-reduced-motion:reduce){.traj-course,.launch-site:before{animation:none!important}}

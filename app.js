@@ -1,5 +1,4 @@
 'use strict';
-// Set to a public HTTPS endpoint returning official, region-level alert states.
 const API_URL = 'https://ittusovkaeuserver.herokuapp.com/api/alerts';
 const regions = [ ['Вінницька',49.23,28.48],['Волинська',50.75,25.34],['Дніпропетровська',48.46,35.05],['Донецька',48,37.8],['Житомирська',50.25,28.66],['Закарпатська',48.62,22.3],['Запорізька',47.84,35.14],['Івано-Франківська',48.92,24.71],['Київська',50.45,30.52],['Кіровоградська',48.51,32.26],['Луганська',48.57,39.3],['Львівська',49.84,24.03],['Миколаївська',46.97,31.99],['Одеська',46.48,30.73],['Полтавська',49.59,34.55],['Рівненська',50.62,26.25],['Сумська',50.91,34.8],['Тернопільська',49.55,25.59],['Харківська',49.99,36.23],['Херсонська',46.64,32.62],['Хмельницька',49.42,27],['Черкаська',49.44,32.06],['Чернівецька',48.29,25.94],['Чернігівська',51.5,31.29],['АР Крим',44.95,34.1],['м. Київ',50.47,30.61],['м. Севастополь',44.6,33.53] ];
 const $=id=>document.getElementById(id), tg=window.Telegram?.WebApp;
@@ -16,6 +15,7 @@ const TYPES = {
  mixed:{label:'Кілька типів попереджень',icon:'mixed',theme:'red',color:'#ff4545',anim:'alert'},
  general:{label:'Повітряна тривога',icon:'general',theme:'red',color:'#ff4545',anim:'siren'},
  drone:{label:'Загроза ударних БпЛА',icon:'drone',theme:'orange',color:'#ff9638',anim:'drone'},
+ fpv:{label:'Загроза FPV-дронів',icon:'fpv',theme:'orange',color:'#ff6b35',anim:'drone'},
  jet_uav:{label:'Реактивний БпЛА / ціль',icon:'jet_uav',theme:'red',color:'#ff5a36',anim:'missile'},
  molniya:{label:'БпЛА «Молнія»',icon:'molniya',theme:'orange',color:'#ffb020',anim:'drone'},
  banderol:{label:'Загроза «Бандероль»',icon:'banderol',theme:'red',color:'#ff4545',anim:'missile'},
@@ -25,30 +25,6 @@ const TYPES = {
  clear:{label:'Відбій тривоги',icon:'clear',theme:'green',color:'#35d878',anim:'clear'},
  unknown:{label:'Немає актуальних даних',icon:'unknown',theme:'gray',color:'#8693a5',anim:'default'}
 };
-const ICON_SVGS=Object.freeze({
- mixed:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 14H4L12 3z"></path><path d="M12 9v4"></path><circle cx="12" cy="16.5" r=".9" fill="currentColor" stroke="none"></circle></svg>`,
- general:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 14a4 4 0 0 1 8 0v3H8v-3Z"></path><path d="M7 17h10"></path><path d="M10 20h4"></path><path d="M5.5 11.5 4 10"></path><path d="M18.5 11.5 20 10"></path><path d="M12 6V4"></path><path d="M8 8 6.5 6.5"></path><path d="M16 8l1.5-1.5"></path></svg>`,
- drone:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7" cy="8" r="2.4"></circle><circle cx="17" cy="8" r="2.4"></circle><circle cx="7" cy="16" r="2.4"></circle><circle cx="17" cy="16" r="2.4"></circle><path d="M9 8h6M7 10.4V13.6M17 10.4V13.6M9 16h6"></path><rect x="10" y="10" width="4" height="4" rx="1.1"></rect></svg>`,
- jet_uav:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 13.2 21 12l-6.2 4.1-.8 3.2-2.4-2.1-3 .8 1.6-3.3L3 13.2Z"></path><path d="m10.8 11 2.4-5.3 1.7 4.8"></path></svg>`,
- molniya:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8"></circle><path d="M13.2 5.8 9 12h3l-1.2 6.2L15 12h-3l1.2-6.2Z" fill="currentColor" fill-opacity=".12"></path><path d="M13.2 5.8 9 12h3l-1.2 6.2L15 12h-3l1.2-6.2Z"></path></svg>`,
- banderol:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="7" width="14" height="10" rx="2"></rect><path d="M9 7v10"></path><path d="M5 10h14"></path><path d="M12 10v7"></path></svg>`,
- missile:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.8 4.5c2.7 1.1 4.6 3 5.7 5.7l-4.1 4.1-5.7-5.7 4.1-4.1Z"></path><path d="M10.7 8.6 6.2 13.1"></path><path d="m8.6 15.3-1.9 1.9"></path><path d="m5.9 12.4 1.7 1.7"></path><path d="M14.7 9.3 18 6"></path><path d="M6.2 17.8 4 20l2.6-.6L6 16.8Z" fill="currentColor" fill-opacity=".14"></path></svg>`,
- ballistic:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 17c1.7-5.2 5.4-8.4 11.2-10"></path><path d="m14.2 5.4 2.8 1.5-2.2 2.2"></path><path d="M15.8 12.2c0 3.3-2.4 6.1-5.8 6.8"></path><circle cx="9" cy="19" r="2.2"></circle></svg>`,
- kab:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h3"></path><path d="M14.5 7.2 18 4.4"></path><path d="M8 8.5c0-2 1.6-3.5 3.6-3.5h.8A5.6 5.6 0 0 1 18 10.6c0 4.3-2.7 7.9-6 9.4-3.3-1.5-6-5.1-6-9.4A2.7 2.7 0 0 1 8 8.5Z"></path><path d="M12 10.2v3.1"></path><circle cx="12" cy="16.4" r=".8" fill="currentColor" stroke="none"></circle></svg>`,
- clear:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4.5 19 7v5.8c0 3.3-2.2 6.2-7 7.7-4.8-1.5-7-4.4-7-7.7V7l7-2.5Z"></path><path d="m8.8 12.4 2.1 2.1 4.4-4.7"></path></svg>`,
- unknown:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="7"></circle><path d="M12 8.2a2.6 2.6 0 0 1 2.6 2.5c0 1.5-1.4 2.1-2.2 2.8-.5.4-.8.9-.8 1.6"></path><circle cx="12" cy="17.6" r=".8" fill="currentColor" stroke="none"></circle></svg>`
-});
-const escapeHTML=value=>String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
-function iconHtml(key,label=''){
- const name=Object.prototype.hasOwnProperty.call(ICON_SVGS,key)?key:'general';
- return `<span class="air-icon air-icon-${name}" aria-hidden="true"${label?` title="${escapeHTML(label)}"`:''}>${ICON_SVGS[name]}</span>`;
-}
-function iconNode(key,label='',extraClass=''){
- const wrap=document.createElement('span');
- wrap.className=`air-icon-wrap${extraClass?' '+extraClass:''}`;
- wrap.innerHTML=iconHtml(key,label);
- return wrap.firstElementChild;
-}
 function uniqueTypes(types){
  const arr=Array.isArray(types)?types:[types];
  return [...new Set(arr.filter(Boolean).map(t=>Object.prototype.hasOwnProperty.call(TYPES,t)?t:'general'))];
@@ -59,14 +35,8 @@ function iconGroupNode(types,extraClass=''){
  for(const type of uniqueTypes(types))box.append(iconNode((TYPES[type]||TYPES.general).icon,(TYPES[type]||TYPES.general).label));
  return box;
 }
-function iconGroupHtml(types){
- return iconGroupNode(types).outerHTML;
-}
-window.AIR_MONITOR_ICON_HTML=iconHtml;
-window.AIR_MONITOR_ICON_NODE=iconNode;
-window.AIR_MONITOR_ICON_GROUP_NODE=iconGroupNode;
-let districts={},cities={},events=[],publicAdvisories=[],areaAdvisories=[];
-const ALL_VALID_TYPES=['general','drone','jet_uav','molniya','banderol','missile','ballistic','kab','mixed'];
+let districts={},cities={},events=[],publicAdvisories=[],areaAdvisories=[],trajectories=[];
+const ALL_VALID_TYPES=['general','drone','fpv','jet_uav','molniya','banderol','missile','ballistic','kab','mixed'];
 const validType=t=>ALL_VALID_TYPES.includes(t)?t:'general';
 const selected=()=>$('region').value;
 const selectedDistrict=()=>$('district-select').value||null;
@@ -95,13 +65,19 @@ function getCityState(city,offline=stale()){
 }
 function selectedState(offline=stale()){const c=selectedCity();return c?getCityState(c,offline):selectedZoneState(states,districts,BOUNDARY_PARENTS,selected(),selectedDistrict(),offline)}
 const cityLayer=map?L.layerGroup().addTo(map):null;
+const trajectoryLayer=map?new TrajectoryLayer(map,TYPES,{validType,icon:(k,l)=>iconNode(k,l)}):null;
+function renderTrajectories(offline=stale()){
+ const filter=$('trajectory-filter').value||'all';
+ const stats=trajectoryLayer?trajectoryLayer.update(trajectories,{filter,offline}):{targets:0,launches:0};
+ $('trajectory-count').textContent=offline?'OFFLINE':`Цілей: ${stats.targets} · Запусків: ${stats.launches}`;
+}
 function renderCities(offline){
  if(!cityLayer)return;cityLayer.clearLayers();if(offline)return;
  for(const [c,meta] of Object.entries(CITY_CATALOG)){
   if(!cities[c]||cities[c].status==='unknown')continue;
   const effective=getCityState(c,false);
   const badge=civilMarkerContent(cities[c].status==='active'?cities[c]:{status:effective.status},TYPES);
-  const m=L.marker([meta.lat,meta.lng],{icon:L.divIcon({className:'civil-status-marker',html:badge.el,iconSize:[badge.width,32],iconAnchor:[badge.width/2,16]}),title:c+' · оголошений статус міста'}).addTo(cityLayer);
+  const m=L.marker([meta.lat,meta.lng],{icon:L.divIcon({className:'civil-status-marker',html:badge.el,iconSize:[badge.width,badge.height],iconAnchor:[badge.width/2,badge.height/2]}),title:c+' · оголошений статус міста'}).addTo(cityLayer);
   const label=document.createElement('span');label.textContent=c+' · '+badge.label+' · статус для міста (не місце загрози)';m.bindTooltip(label);
   m.on('click',()=>{ownLocation?.manualSelection();selectArea(meta.region,meta.district,c);render()});
  }
@@ -142,7 +118,9 @@ function render(){
  $('status-text').textContent=!district&&s==='active'&&a.scope==='district'?'Тривога в частині області':v.label;
  $('status-badge').textContent=s==='active'?'АКТИВНА':s==='ended'?'ВІДБІЙ':'НЕВІДОМО';
  const activeIcons=s==='active'&&Array.isArray(a.threat_types)&&a.threat_types.length?a.threat_types:[kind(a)];
- $('threat-icon').innerHTML=iconGroupHtml(activeIcons);$('threat-icon').className='icon anim-'+v.anim;
+ const hero=$('threat-icon'),heroType=activeIcons.length>1?'mixed':activeIcons[0];
+ if(hero.dataset.glyph!==heroType){hero.replaceChildren(iconNode(heroType,TYPES[heroType].label));hero.dataset.glyph=heroType;}
+ hero.className='icon anim-'+v.anim;
  $('threat-text').textContent=city||district||name(selected());
  const summary=$('region-summary');
  const ownRows=offline?[]:Object.values(districts).filter(x=>x.region===selected());
@@ -166,6 +144,7 @@ function render(){
  renderAreaReasons(offline);
  if(boundaryMap)boundaryMap.render({states,districts,offline,selected:selected(),selectedDistrict:district});
  renderCities(offline);
+ renderTrajectories(offline);
  const d=$('districts'),districtScroll=d.scrollTop;d.replaceChildren();
  if(!offline)Object.entries(districts).filter(([,x])=>x.region===selected()).sort((a,b)=>a[0].localeCompare(b[0],'uk')).forEach(([label,x])=>{const v=view(x),badges=civilReasonBadges(x);d.append(row(label,v.label+(badges.some(b=>b.previous)?' · є раніше зазначені причини':''),v.color,badges.length?badges.map(b=>b.type):kind(x)))});
  if(!offline)Object.entries(cities).filter(([c,x])=>x.region===selected()).sort((a,b)=>a[0].localeCompare(b[0],'uk')).forEach(([c,x])=>{const state=getCityState(c,false),v=view(state),badges=civilReasonBadges(state),item=row(c,v.label+' · місто',v.color,badges.length?badges.map(b=>b.type):kind(state));item.tabIndex=0;item.setAttribute('role','button');const choose=()=>{ownLocation?.manualSelection();selectArea(x.region,CITY_CATALOG[c].district,c);render()};item.onclick=choose;item.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();choose()}};d.append(item)});
@@ -204,6 +183,7 @@ async function refresh(){
   const nextEvents=Array.isArray(data.events)?data.events.filter(x=>x&&regionNames.has(x.region)&&['active','ended'].includes(x.status)&&Number.isFinite(x.at_ms)).map(x=>({...clean(x),region:x.region,district:typeof x.district==='string'?x.district:null,city:Object.prototype.hasOwnProperty.call(CITY_CATALOG,x.city)?x.city:null,at_ms:x.at_ms})).sort((a,b)=>b.at_ms-a.at_ms):[];
   publicAdvisories=Array.isArray(data.public_advisories)?[...new Set(data.public_advisories.map(x=>x?.threat_type).filter(x=>CIVIL_REASON_TYPES.includes(x)))]:[];
   areaAdvisories=cleanAreaAdvisories(data.area_advisories,next,nextDistricts,nextCities);
+  trajectories=Array.isArray(data.trajectories)?data.trajectories:[];
   states=next;districts=nextDistricts;cities=nextCities;events=nextEvents;updated=data.updated_at_ms;failed=false;lastError='';
   const currentArea=selectedState(false);
   const sounds=warningSoundChanges(previousArea,currentArea,previousPublic,publicAdvisories);
@@ -217,4 +197,7 @@ let ownLocation=null;
 const boundaryMap=map?new CivilBoundaryMap(map,regions,TYPES,{onSelect:(r,d)=>{ownLocation?.manualSelection();selectArea(r,d);render()}}):null;
 if(boundaryMap)boundaryMap.load();else $('geometry-status').textContent='Карта недоступна';
 if(map&&boundaryMap){ownLocation=new OwnLocation(map,boundaryMap,tg,{parents:BOUNDARY_PARENTS,label:name,onSelect:(r,d)=>{selectArea(r,d);render();}});ownLocation.start();}else{$('locate').disabled=true;$('location-status').textContent='Карта недоступна';}
-$('region').onchange=()=>{ownLocation?.manualSelection();selectArea(selected());render();};$('district-select').onchange=()=>{alertSounds.clearPending();ownLocation?.manualSelection();cityOptions();render();};$('city-select').onchange=()=>{alertSounds.clearPending();ownLocation?.manualSelection();render();};$('filter').onchange=render;$('refresh').onclick=refresh;refresh();setInterval(timer,1000);setInterval(refresh,15000);setInterval(render,30000);
+$('region').onchange=()=>{ownLocation?.manualSelection();selectArea(selected());render();};$('district-select').onchange=()=>{alertSounds.clearPending();ownLocation?.manualSelection();cityOptions();render();};$('city-select').onchange=()=>{alertSounds.clearPending();ownLocation?.manualSelection();render();};$('filter').onchange=render;
+$('trajectory-filter').onchange=()=>renderTrajectories();
+$('trajectory-reset').onclick=()=>{$('trajectory-filter').value='all';renderTrajectories();};
+$('refresh').onclick=refresh;refresh();setInterval(timer,1000);setInterval(refresh,15000);setInterval(render,30000);

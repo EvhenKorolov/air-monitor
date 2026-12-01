@@ -37,7 +37,7 @@ function selectedZoneState(states,districts,parents,region,district,offline){
 }
 function oblastState(state,offline){return offline||!state||state.scope==='district'?UNKNOWN_ZONE:state;}
 async function boundaryFetch(file){
- const urls=['data/'+file,BOUNDARY_SOURCE+file];
+ const urls=[file,'data/'+file,BOUNDARY_SOURCE+file];
  let last;
  for(const url of urls){const controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),18000);try{
   const response=await fetch(url,{signal:controller.signal,cache:'default'});if(!response.ok)throw Error('HTTP '+response.status);
@@ -103,7 +103,7 @@ class CivilBoundaryMap{
    const badge=(point,state,label,select)=>{
     if(state?.status!=='active'||state.scope==='district')return;
     const badge=civilMarkerContent(state,this.types);
-    const marker=L.marker(point,{icon:L.divIcon({className:'civil-status-marker',html:badge.el,iconSize:[badge.width,32],iconAnchor:[badge.width/2,16]}),title:label+' · оголошений статус території'}).addTo(this.statusIcons);
+    const marker=L.marker(point,{icon:L.divIcon({className:'civil-status-marker',html:badge.el,iconSize:[badge.width,badge.height],iconAnchor:[badge.width/2,badge.height/2]}),title:label+' · оголошений статус території'}).addTo(this.statusIcons);
     const tip=document.createElement('span');tip.textContent=label+' · '+badge.label+' · статус території, не місце загрози';marker.bindTooltip(tip);marker.on('click',select);
    };
    for(const [key,lat,lon] of this.regions)badge([lat,lon],oblastState(states[key],false),this.label(key),()=>this.onSelect(key));
