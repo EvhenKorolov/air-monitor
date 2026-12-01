@@ -617,3 +617,10 @@ body{padding-bottom:calc(var(--sheet-peek) + var(--sheet-bottom) + 24px)}
 .no-zone-pulse .target-badge .air-icon svg,.no-zone-pulse .target-badge::before{animation:none!important}
 @media(prefers-reduced-motion:reduce){.target-badge .air-icon svg,.target-badge::before{animation:none!important}.traj-mover{display:none}}
 .traj-mover[hidden]{display:none}
+
+/* ===== v26: час виявлення і лічильник тривалості біля цілі ===== */
+.target-time{position:absolute;left:calc(100% + 4px);top:50%;transform:translateY(-50%);display:flex;flex-direction:column;align-items:flex-start;gap:1px;padding:2px 5px;border-radius:6px;background:rgba(11,16,25,.86);border:1px solid color-mix(in srgb,var(--marker-color,#ff4545) 55%,transparent);color:#e2e8f0;font:700 9.5px/1.2 system-ui,sans-serif;white-space:nowrap;pointer-events:none;box-shadow:0 1px 4px #000a}
+.target-found::before{content:"⌚ ";opacity:.75}
+.target-timer{color:var(--marker-color,#ff4545);font-variant-numeric:tabular-nums}
+.target-timer::before{content:"⏱ ";color:#e2e8f0;opacity:.75}
+.traj-compact .target-time{display:none}

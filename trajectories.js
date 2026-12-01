@@ -54,6 +54,7 @@ function normalizeTrajectory(raw, validType = t => t || 'general') {
     types: types.length ? types : [type],
     launch, current, target,
     at_ms: Number.isFinite(at) ? at : NaN,
+    started_ms: Number.isFinite(Number(raw.started_ms)) && Number(raw.started_ms) > 0 ? Math.min(Number(raw.started_ms), Number.isFinite(at) ? at : Infinity) : (Number.isFinite(at) ? at : NaN),
     course_text: typeof raw.course_text === 'string' ? raw.course_text : '',
     count: Number.isFinite(raw.count) && raw.count > 1 ? Math.min(raw.count, 99) : null,
     sources: Array.isArray(raw.sources) ? raw.sources.filter(x => typeof x === 'string').slice(0, 6) : [],
@@ -81,6 +82,20 @@ function groupLaunchSites(items) {
     sites.set(key, s);
   }
   return [...sites.values()];
+}
+
+/** «14:32» за київським часом. */
+function trajClock(ms) {
+  if (!Number.isFinite(ms)) return '--:--';
+  try { return new Date(ms).toLocaleTimeString('uk-UA', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Kyiv' }); }
+  catch { const d = new Date(ms); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); }
+}
+
+/** Скільки існує загроза: «0:45», «12:07», «1:05:30». */
+function trajDuration(ms) {
+  if (!Number.isFinite(ms) || ms < 0) ms = 0;
+  const s = Math.floor(ms / 1000), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, sec = s % 60;
+  return (h ? h + ':' + String(m).padStart(2, '0') : String(m)) + ':' + String(sec).padStart(2, '0');
 }
 
 function trajAgeText(at, now) {
@@ -112,7 +127,9 @@ class TrajectoryLayer {
     this.renderer = L.svg({ pane: 'trajectoryLines', padding: 0.3 });
     this.group = L.layerGroup().addTo(map);
     this.movers = [];
+    this.timers = [];
     this.raf = null;
+    setInterval(() => this.tickTimers(), 1000);
     this.lastFrame = 0;
     document.addEventListener('visibilitychange', () => this.syncLoop());
     window.matchMedia?.('(prefers-reduced-motion: reduce)')?.addEventListener?.('change', () => this.syncLoop());
@@ -196,6 +213,18 @@ class TrajectoryLayer {
     tag.className = 'target-tag';
     tag.textContent = v.short || '';
     wrap.append(tag);
+    // час виявлення + лічильник тривалості (оновлюється щосекунди без перемальовування шару)
+    const clock = document.createElement('span');
+    clock.className = 'target-time';
+    const found = document.createElement('span');
+    found.className = 'target-found';
+    found.textContent = trajClock(it.started_ms);
+    const timer = document.createElement('span');
+    timer.className = 'target-timer';
+    timer.textContent = trajDuration(now - it.started_ms);
+    clock.append(found, timer);
+    wrap.append(clock);
+    this.timers.push({ el: timer, start: it.started_ms });
     if (it.count) {
       const cnt = document.createElement('span');
       cnt.className = 'target-count';
@@ -218,10 +247,16 @@ class TrajectoryLayer {
       where,
       course,
       it.launch && pos !== it.launch ? 'Звідки: ' + it.launch.label : '',
-      trajAgeText(it.at_ms, now) + (it.sources.length ? ' · джерела: ' + it.sources.map(x => '@' + x).join(', ') : ''),
+      'Виявлено о ' + trajClock(it.started_ms) + ' · останнє оновлення: ' + trajAgeText(it.at_ms, now) + (it.sources.length ? ' · джерела: ' + it.sources.map(x => '@' + x).join(', ') : ''),
       it.snippet ? '«' + it.snippet + '»' : ''
     ]), { direction: 'top', offset: [offset[0], offset[1] - 20] });
     return m;
+  }
+
+  tickTimers() {
+    if (document.hidden || !this.timers.length) return;
+    const now = Date.now();
+    for (const t of this.timers) t.el.textContent = trajDuration(now - t.start);
   }
 
   /* ---- Рухомі піктограми: силует летить уздовж лінії курсу від позиції до цілі ---- */
@@ -282,6 +317,7 @@ class TrajectoryLayer {
     this.signature = signature;
     this.group.clearLayers();
     this.movers = [];
+    this.timers = [];
 
     const sites = groupLaunchSites(items);
     for (const site of sites) this.group.addLayer(this.launchMarker(site, now));

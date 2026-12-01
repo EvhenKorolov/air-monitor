@@ -70,7 +70,7 @@ class CivilBoundaryMap{
    try{const geo=await boundaryFetch(file);let count=0;
     for(const f of geo.features){if(!['Polygon','MultiPolygon'].includes(f?.geometry?.type))continue;const key=matchBoundary(f,this.index,allowed);if(!key)continue;
      const parent=level==='district'?BOUNDARY_PARENTS[key]:key;
-     const group=L.geoJSON(f,{pane:level==='district'?'districtAreas':'oblastAreas',renderer:this.renderers[level],style:{color:'#8693a5',fillOpacity:0,weight:1},onEachFeature:(_,layer)=>{layer.on('click',()=>this.onSelect(parent,level==='district'?key:null));layer.bindTooltip(document.createElement('span'),{sticky:true});}}).addTo(this.map);
+     const group=L.geoJSON(f,{pane:level==='district'?'districtAreas':'oblastAreas',renderer:this.renderers[level],style:{color:'#8693a5',fillOpacity:0,weight:1},onEachFeature:(_,layer)=>{layer.on('click',()=>this.onSelect(parent,level==='district'?key:null));}}).addTo(this.map);
      if(!collection.has(key))collection.set(key,[]);group.eachLayer(layer=>collection.get(key).push(layer));count++;
     }
     if(!count)throw Error('No matching boundary names');this.loaded[level]=true;
@@ -83,7 +83,11 @@ class CivilBoundaryMap{
   const type=this.type(state),active=state.status==='active'&&!outline&&!dim;
   layer.setStyle({color:outline?'#95a7b8':type.color,fillColor:type.color,weight:selected?2:district?0.8:1.6,opacity:outline?.35:dim?.3:.85,fillOpacity:outline?0:dim?.05:active?.40:state.status==='ended'?.19:.09,dashArray:(state.status==='unknown'&&!outline)||dim?'3 3':null});
   const el=layer.getElement();if(el){el.classList.toggle('civil-zone-active',active);el.classList.toggle('civil-zone-ballistic',active&&state.threat_type==='ballistic');el.style.setProperty('--zone-color',type.color);}
-  const text=document.createElement('span');text.textContent=label+' · '+(outline?(state.status==='unknown'?'Немає окремих актуальних даних':type.label+' (статус області)'):type.label);layer.setTooltipContent(text);
+  // Підказка лише там, де оголошено тривогу — щоб не перевантажувати карту
+  if(state.status==='active'&&!dim){
+   const text=document.createElement('span');text.textContent=label+' · '+type.label+(outline?' (статус області)':'');
+   if(layer.getTooltip())layer.setTooltipContent(text);else layer.bindTooltip(text,{sticky:true});
+  }else if(layer.getTooltip()){layer.closeTooltip();layer.unbindTooltip();}
  }
  render(data){
   this.data=data;const {states,districts,offline,selected}=data;
@@ -98,7 +102,9 @@ class CivilBoundaryMap{
   for(const [key,m] of this.markers){const region=offline?UNKNOWN_ZONE:states[key]||UNKNOWN_ZONE;
    const missingPartial=!offline&&region.scope==='district'&&!Object.entries(districts).some(([d,s])=>s.region===key&&s.status==='active'&&this.raions.has(d));
    const show=!this.oblasts.has(key)||missingPartial;if(show&&!this.map.hasLayer(m))m.addTo(this.map);else if(!show&&this.map.hasLayer(m))m.remove();
-   if(show){const t=this.type(region);m.setStyle({color:t.color,fillColor:t.color,fillOpacity:.30,dashArray:'3 3'});const text=document.createElement('span');text.textContent=this.label(key)+' · '+t.label+' · межі недоступні, умовна позначка';if(!m.getTooltip())m.bindTooltip(text);else m.setTooltipContent(text);}
+   if(show){const t=this.type(region);m.setStyle({color:t.color,fillColor:t.color,fillOpacity:.30,dashArray:'3 3'});
+    if(region.status==='active'){const text=document.createElement('span');text.textContent=this.label(key)+' · '+t.label+' · межі недоступні, умовна позначка';if(!m.getTooltip())m.bindTooltip(text);else m.setTooltipContent(text);}
+    else if(m.getTooltip()){m.closeTooltip();m.unbindTooltip();}}
   }
   if(!offline){
    const badge=(point,state,label,select)=>{
