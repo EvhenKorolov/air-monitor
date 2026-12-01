@@ -17,12 +17,43 @@ const TRAJ_FALLBACK_LABEL = 'Повітряний простір України'
 const TRAJ_TTL_MS = 20 * 60 * 1000;
 const TRAJ_SAME_PLACE_DEG = 0.02;
 
+/*
+ * Зони можливого ураження (км). Оцінка для цивільних, НЕ прогноз точки влучання:
+ *   core — ймовірна зона ураження навколо оголошеної цілі (додається до радіуса забудови пункту);
+ *   dev  — радіус можливого відхилення: маневр на підльоті, похибка наведення, уламки після перехоплення.
+ */
+const IMPACT_ZONES = {
+  ballistic: { core: 3, dev: 10 },
+  cruise: { core: 3, dev: 12 },
+  missile: { core: 3, dev: 12 },
+  kab: { core: 2, dev: 8 },
+  banderol: { core: 2, dev: 8 },
+  jet_uav: { core: 2, dev: 7 },
+  drone: { core: 1.5, dev: 5 },
+  molniya: { core: 1, dev: 4 },
+  lancet: { core: 0.5, dev: 2 },
+};
+
+/** {coreKm, outerKm} для цілі або null, якщо зону малювати не варто. */
+function impactZone(item) {
+  const z = IMPACT_ZONES[item.type];
+  const t = item.target;
+  if (!z || !t || t.role !== 'target' || t.scope === 'region') return null;
+  const area = Number.isFinite(t.area_km) ? Math.min(Math.max(t.area_km, 0), 12) : 0;
+  const coreKm = Math.max(z.core, area * 0.6 + z.core * 0.6);
+  return { coreKm, outerKm: coreKm + z.dev };
+}
+
 function trajPoint(p, role) {
   if (!p || typeof p !== 'object') return null;
   const lat = Number(p.lat), lon = Number(p.lon);
   if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) return null;
   const label = String(p.label ?? '').trim() || '—';
-  return { lat, lon, label, role: role || p.role || 'waypoint' };
+  const out = { lat, lon, label, role: role || p.role || 'waypoint' };
+  if (p.scope === 'region') out.scope = 'region';
+  const area = Number(p.area_km);
+  if (Number.isFinite(area) && area > 0) out.area_km = Math.min(area, 30);
+  return out;
 }
 
 function trajSamePlace(a, b) {
@@ -122,6 +153,11 @@ class TrajectoryLayer {
 
     map.createPane('trajectoryLines');
     map.getPane('trajectoryLines').style.zIndex = 430;      // над контурами районів (420)
+    map.createPane('impactZones');
+    map.getPane('impactZones').style.zIndex = 425;       // під лініями траєкторій
+    map.getPane('impactZones').style.pointerEvents = 'none';
+    this.zoneRenderer = L.svg({ pane: 'impactZones', padding: 0.3 });
+    this.showZones = true;
     map.createPane('trajectoryMarkers');
     map.getPane('trajectoryMarkers').style.zIndex = 640;    // над бейджами статусів (600), під власною позицією (650)
     this.renderer = L.svg({ pane: 'trajectoryLines', padding: 0.3 });
@@ -247,10 +283,38 @@ class TrajectoryLayer {
       where,
       course,
       it.launch && pos !== it.launch ? 'Звідки: ' + it.launch.label : '',
+      (z => z ? `Зона можливого ураження ≈ ${z.coreKm.toFixed(1)} км, відхилення до ${z.outerKm.toFixed(0)} км (орієнтовно)` : '')(impactZone(it)),
       'Виявлено о ' + trajClock(it.started_ms) + ' · останнє оновлення: ' + trajAgeText(it.at_ms, now) + (it.sources.length ? ' · джерела: ' + it.sources.map(x => '@' + x).join(', ') : ''),
       it.snippet ? '«' + it.snippet + '»' : ''
     ]), { direction: 'top', offset: [offset[0], offset[1] - 20] });
     return m;
+  }
+
+  /** Кола ймовірного ураження й відхилення; однакові цілі одного типу об'єднуються в одну зону. */
+  drawZones(items, now) {
+    const groups = new Map();
+    for (const it of items) {
+      const z = impactZone(it);
+      if (!z) continue;
+      const key = it.type + '|' + it.target.lat.toFixed(2) + ',' + it.target.lon.toFixed(2);
+      const g = groups.get(key) || { it, z, n: 0, fresh: -Infinity };
+      g.n += it.count || 1;
+      g.fresh = Math.max(g.fresh, it.at_ms);
+      groups.set(key, g);
+    }
+    for (const { it, z, fresh } of groups.values()) {
+      const v = this.style(it.type);
+      const op = trajAgeOpacity(fresh, now);
+      const c = [it.target.lat, it.target.lon];
+      const base = { pane: 'impactZones', renderer: this.zoneRenderer, interactive: false, color: v.color, fillColor: v.color };
+      L.circle(c, { ...base, radius: z.outerKm * 1000, weight: 1.4, opacity: 0.55 * op, fillOpacity: 0.05 * op, dashArray: '6 6', className: 'impact-outer impact-' + it.type }).addTo(this.group);
+      L.circle(c, { ...base, radius: z.coreKm * 1000, weight: 1.8, opacity: 0.8 * op, fillOpacity: 0.17 * op, className: 'impact-core impact-' + it.type }).addTo(this.group);
+    }
+  }
+
+  setZonesVisible(on) {
+    this.showZones = Boolean(on);
+    this.signature = '';
   }
 
   tickTimers() {
@@ -312,7 +376,7 @@ class TrajectoryLayer {
       .map(t => normalizeTrajectory(t, this.validType))
       .filter(t => t && trajMatchesFilter(t, filter) && !(now - t.at_ms > TRAJ_TTL_MS));
 
-    const signature = JSON.stringify([offline, filter, Math.floor(now / 60000), items.map(t => [t.id, t.at_ms])]);
+    const signature = JSON.stringify([offline, filter, this.showZones, Math.floor(now / 60000), items.map(t => [t.id, t.at_ms])]);
     if (signature === this.signature) return this.stats;
     this.signature = signature;
     this.group.clearLayers();
@@ -344,6 +408,8 @@ class TrajectoryLayer {
         offsets[p] = [Math.round(r * Math.cos(a)), Math.round(r * Math.sin(a))];
       });
     }
+
+    if (this.showZones) this.drawZones(items, now);
 
     placed.forEach(({ it, pos }, i) => {
       const v = this.style(it.type);
@@ -378,4 +444,4 @@ class TrajectoryLayer {
   }
 }
 
-if (typeof module !== 'undefined') module.exports = { normalizeTrajectory, groupLaunchSites, trajMatchesFilter, trajAgeOpacity };
+if (typeof module !== 'undefined') module.exports = { normalizeTrajectory, groupLaunchSites, trajMatchesFilter, trajAgeOpacity, impactZone, IMPACT_ZONES };

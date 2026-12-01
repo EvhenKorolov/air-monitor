@@ -262,6 +262,9 @@ const boundaryMap=map?new CivilBoundaryMap(map,regions,TYPES,{onSelect:(r,d)=>{o
 if(boundaryMap)boundaryMap.load();else $('geometry-status').textContent='Карта недоступна';
 if(map&&boundaryMap){ownLocation=new OwnLocation(map,boundaryMap,tg,{parents:BOUNDARY_PARENTS,label:name,onSelect:(r,d)=>{selectArea(r,d);render();}});ownLocation.start();}else{$('locate').disabled=true;$('location-status').textContent='Карта недоступна';}
 $('region').onchange=()=>{ownLocation?.manualSelection();selectArea(selected());render();};$('district-select').onchange=()=>{alertSounds.clearPending();ownLocation?.manualSelection();cityOptions();render();};$('city-select').onchange=()=>{alertSounds.clearPending();ownLocation?.manualSelection();render();};$('filter').onchange=()=>{rememberSelect('filter','am-feed-filter');renderFeed(stale());};
+(()=>{const box=$('impact-toggle');if(!box)return;try{box.checked=storage?.getItem('am-impact')!=='0'}catch{}
+ trajectoryLayer?.setZonesVisible(box.checked);
+ box.onchange=()=>{try{storage?.setItem('am-impact',box.checked?'1':'0')}catch{}trajectoryLayer?.setZonesVisible(box.checked);renderTrajectories();};})();
 restoreSelect('filter','am-feed-filter');restoreSelect('trajectory-filter','am-map-filter');
 $('trajectory-filter').onchange=()=>{rememberSelect('trajectory-filter','am-map-filter');render();};
 $('trajectory-reset').onclick=()=>{$('trajectory-filter').value='all';rememberSelect('trajectory-filter','am-map-filter');render();};
