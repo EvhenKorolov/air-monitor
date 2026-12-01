@@ -18,6 +18,17 @@ const IMPACT_SVG = {
   pvo: `<svg viewBox="0 0 40 40" aria-hidden="true"><path class="ib-outer" d="M20 4l2.6 7.3 6.9-3.6-2.4 7.4 7.7 1-6.8 4.1 5.3 5.6-7.6-.5.4 7.7-5.1-5.9-5.4 5.7.6-7.7-7.6.3 5.5-5.4-6.7-4.3 7.7-.8-2.2-7.5 6.8 3.8Z"/><circle class="ib-core" cx="20" cy="19.5" r="4"/><path class="ib-shield" d="M20 25.5c4.2 1.2 7.5 1.2 10-.2v3.6c0 3.4-4.2 6.4-10 8.1-5.8-1.7-10-4.7-10-8.1v-3.6c2.5 1.4 5.8 1.4 10 .2Z"/></svg>`,
 };
 
+// Зенітна ракета (носом угору), для анімації пострілу ППО
+const SAM_SVG = `<svg viewBox="0 0 16 24" aria-hidden="true"><path d="M8 1c1.4 1.3 2 3 2 4.8V17H6V5.8C6 4 6.6 2.3 8 1Z" fill="#dcfce7" stroke="#14532d" stroke-width=".8"/><path d="M6 13.5 3.4 17.2v1.4L6 17.4M10 13.5l2.6 3.7v1.4L10 17.4M6 7.4 4.8 9.2M10 7.4l1.2 1.8" fill="none" stroke="#22c55e" stroke-width="1.2" stroke-linecap="round"/><path d="M6.8 17.4 8 23l1.2-5.6Z" fill="#fde047"/></svg>`;
+const PVO_LINK_MS = 15 * 60 * 1000;   // постріли малюємо лише для свіжих повідомлень про ППО
+const PVO_REACH_KM = 50;
+
+function geoKm(a, b) {
+  const r = Math.PI / 180, dLat = (b.lat - a.lat) * r, dLon = (b.lon - a.lon) * r;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(dLon / 2) ** 2;
+  return 12742 * Math.asin(Math.sqrt(h));
+}
+
 function impactClean(raw, validType) {
   if (!raw || typeof raw !== 'object' || !IMPACT_KINDS[raw.kind]) return null;
   const lat = Number(raw.lat), lon = Number(raw.lon);
@@ -54,7 +65,12 @@ class ImpactLayer {
     map.getPane('impactAreas').style.pointerEvents = 'none';
     this.renderer = L.svg({ pane: 'impactAreas', padding: 0.3 });
     this.group = L.layerGroup().addTo(map);
+    this.shots = [];
+    this.raf = null;
+    this.lastFrame = 0;
     setInterval(() => this.tickLabels(), 30000);
+    document.addEventListener('visibilitychange', () => this.syncLoop());
+    new MutationObserver(() => this.syncLoop()).observe(map.getContainer(), { attributes: true, attributeFilter: ['class'] });
   }
 
   setVisible(on) { this.visible = Boolean(on); this.signature = ''; }
@@ -126,16 +142,111 @@ class ImpactLayer {
     return m;
   }
 
-  update(rawList, { filter = 'all', offline = false, now = Date.now(), validType } = {}) {
+  /** Позиції активних цілей (там, де стоїть їхня піктограма). */
+  targetPositions(targets, validType) {
+    if (typeof normalizeTrajectory !== 'function') return [];
+    return (Array.isArray(targets) ? targets : []).map(t => normalizeTrajectory(t, validType)).filter(Boolean)
+      .map(t => {
+        const pos = t.current || t.target || t.launch;
+        const next = t.current && t.target ? t.target : null;   // куди летить — звідти й зустрічає ППО
+        return { ...pos, type: t.type, label: (this.types[t.type] || {}).label || t.type, next };
+      })
+      .filter(p => Number.isFinite(p.lat) && p.role !== 'launch');
+  }
+
+  /* ---- Постріли ППО: зелений пунктир від позиції ППО до цілі + ракета, що летить по ньому ---- */
+  addShot(it, targets, now) {
+    if (now - it.updated_ms > PVO_LINK_MS) return;
+    let goal = null, best = Infinity;
+    for (const t of targets) {
+      const d = geoKm(it, t);
+      if (d < best && d <= PVO_REACH_KM) { best = d; goal = t; }
+    }
+    // ціль поряд не відома — стріляємо в точку вибуху в повітрі
+    const to = goal ? { lat: goal.lat, lon: goal.lon } : { lat: it.lat, lon: it.lon };
+    // Позиція ППО умовна (~18 км від цілі): назустріч цілі з боку, куди вона летить,
+    // інакше — з боку місця, де повідомили про ППО. Точне місце батареї невідоме.
+    const SHOT_KM = 18;
+    let ref = goal && goal.next ? goal.next : (geoKm(it, to) > 2 ? it : null);
+    let dLat, dLon;
+    if (ref) { dLat = ref.lat - to.lat; dLon = (ref.lon - to.lon) * Math.cos(to.lat * Math.PI / 180); }
+    else { dLat = -0.6; dLon = -0.8; }
+    const len = Math.hypot(dLat, dLon) || 1;
+    const kmLat = SHOT_KM / 111, kmLon = SHOT_KM / (111 * Math.cos(to.lat * Math.PI / 180));
+    const from = { lat: to.lat + dLat / len * kmLat, lon: to.lon + (dLon / len) * kmLon };
+    L.polyline([[from.lat, from.lon], [to.lat, to.lon]], {
+      pane: 'impactAreas', renderer: this.renderer, interactive: false, color: '#22c55e', weight: 2.2,
+      opacity: 0.9, dashArray: '5 7', lineCap: 'round', className: 'pvo-line'
+    }).addTo(this.group);
+    // приціл перехоплення на цілі
+    const ring = document.createElement('span');
+    ring.className = 'pvo-intercept';
+    this.group.addLayer(L.marker([to.lat, to.lon], {
+      pane: 'impactMarkers', interactive: false, keyboard: false,
+      icon: L.divIcon({ className: 'pvo-intercept-wrap', html: ring, iconSize: [30, 30], iconAnchor: [15, 15] })
+    }));
+    // ракета
+    const p1 = this.map.project([from.lat, from.lon], 0), p2 = this.map.project([to.lat, to.lon], 0);
+    const ang = Math.atan2(p2.y - p1.y, p2.x - p1.x) * 180 / Math.PI + 90;
+    const box = document.createElement('span');
+    box.className = 'pvo-missile';
+    box.innerHTML = SAM_SVG;
+    box.firstElementChild.style.transform = `rotate(${ang.toFixed(1)}deg)`;
+    const marker = L.marker([from.lat, from.lon], {
+      pane: 'impactMarkers', interactive: false, keyboard: false, zIndexOffset: 300,
+      icon: L.divIcon({ className: 'pvo-missile-wrap', html: box, iconSize: [16, 24], iconAnchor: [8, 12] })
+    });
+    this.group.addLayer(marker);
+    if (goal) {
+      const tip = document.createElement('div');
+      tip.className = 'traj-tip';
+      tip.textContent = `ППО (${it.label}) працює по цілі: ${goal.label}`;
+      L.polyline([[from.lat, from.lon], [to.lat, to.lon]], { pane: 'impactAreas', renderer: this.renderer, opacity: 0, weight: 14 })
+        .bindTooltip(tip, { sticky: true }).addTo(this.group);
+    }
+    this.shots.push({ marker, box, from, to, period: 2200, phase: Math.random() });
+  }
+
+  motionAllowed() {
+    return !document.hidden && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+      && !this.map.getContainer().classList.contains('no-zone-pulse');
+  }
+
+  frame(now) {
+    this.raf = null;
+    if (!this.motionAllowed() || !this.shots.length) return;
+    if (now - this.lastFrame >= 33) {
+      this.lastFrame = now;
+      for (const s of this.shots) {
+        const t = ((now / s.period) + s.phase) % 1;
+        const e = t * t * (3 - 2 * t) * 0.15 + t * 0.85;   // легке прискорення на старті
+        s.marker.setLatLng([s.from.lat + (s.to.lat - s.from.lat) * e, s.from.lon + (s.to.lon - s.from.lon) * e]);
+        s.box.style.opacity = Math.min(1, t * 8, (1 - t) * 10).toFixed(2);
+      }
+    }
+    this.raf = requestAnimationFrame(n => this.frame(n));
+  }
+
+  syncLoop() {
+    const run = this.motionAllowed() && this.shots.length > 0;
+    for (const s of this.shots) s.box.hidden = !run;
+    if (run && !this.raf) this.raf = requestAnimationFrame(n => this.frame(n));
+    else if (!run && this.raf) { cancelAnimationFrame(this.raf); this.raf = null; }
+  }
+
+  update(rawList, { filter = 'all', offline = false, now = Date.now(), validType, targets = [] } = {}) {
     const show = this.visible && !offline && (filter === 'all' || filter === 'impact');
     const items = show ? (Array.isArray(rawList) ? rawList : [])
       .map(r => impactClean(r, validType)).filter(it => it && now - it.updated_ms <= IMPACT_TTL_MS)
       .sort((a, b) => a.updated_ms - b.updated_ms) : [];
-    const sig = JSON.stringify([show, Math.floor(now / 60000), items.map(i => [i.id, i.updated_ms, i.kind, i.reports])]);
+    const goals = items.some(i => i.kind === 'pvo') ? this.targetPositions(targets, validType) : [];
+    const sig = JSON.stringify([show, Math.floor(now / 60000), items.map(i => [i.id, i.updated_ms, i.kind, i.reports]),
+      goals.map(g => [g.lat.toFixed(3), g.lon.toFixed(3)])]);
     if (sig === this.signature) return items.length;
     this.signature = sig;
     this.group.clearLayers();
     this.labels = [];
+    this.shots = [];
     for (const it of items) {
       if (it.precision !== 'place') {
         // місце неточне — показуємо коло невизначеності
@@ -145,9 +256,11 @@ class ImpactLayer {
         }).addTo(this.group);
       }
       this.group.addLayer(this.marker(it, now));
+      if (it.kind === 'pvo') this.addShot(it, goals, now);
     }
+    this.syncLoop();
     return items.length;
   }
 }
 
-if (typeof module !== 'undefined') module.exports = { impactClean, IMPACT_KINDS };
+if (typeof module !== 'undefined') module.exports = { impactClean, IMPACT_KINDS, geoKm };

@@ -674,3 +674,19 @@ body{padding-bottom:calc(var(--sheet-peek) + var(--sheet-bottom) + 24px)}
  100%{opacity:0;box-shadow:0 -26px #ffd43b,19px -19px #ff8a1f,26px 0 #ffd43b,19px 19px #fff,0 26px #ff8a1f,-19px 19px #ffd43b,-26px 0 #ff8a1f,-19px -19px #fff}}
 .no-zone-pulse .impact *,.no-zone-pulse .impact-burst{animation:none!important}
 @media(prefers-reduced-motion:reduce){.impact *{animation:none!important}}
+
+/* ===== v29: постріли ППО ===== */
+.swatch-pvo{width:22px;flex:0 0 auto;border-top:2.5px dashed #22c55e;position:relative}
+.swatch-pvo::after{content:"";position:absolute;right:-3px;top:-5.5px;border-left:7px solid #dcfce7;border-top:3px solid transparent;border-bottom:3px solid transparent}
+.pvo-line{animation:pvo-flow .7s linear infinite;filter:drop-shadow(0 0 3px #22c55e)}
+@keyframes pvo-flow{to{stroke-dashoffset:-24}}
+.pvo-missile-wrap,.pvo-intercept-wrap{background:none;border:0;pointer-events:none}
+.pvo-missile{display:block;width:16px;height:24px;filter:drop-shadow(0 0 3px #22c55e) drop-shadow(0 0 1px #000)}
+.pvo-missile[hidden]{display:none}
+.pvo-missile svg{width:100%;height:100%;display:block;overflow:visible}
+.pvo-intercept{position:relative;display:block;width:30px;height:30px;border-radius:50%;border:2px solid #22c55e;box-shadow:0 0 8px #22c55e88;animation:pvo-lock 1.1s ease-in-out infinite}
+.pvo-intercept::before,.pvo-intercept::after{content:"";position:absolute;background:#22c55e;left:50%;top:-5px;bottom:-5px;width:2px;margin-left:-1px}
+.pvo-intercept::after{top:50%;left:-5px;right:-5px;bottom:auto;height:2px;width:auto;margin:-1px 0 0}
+@keyframes pvo-lock{0%,100%{transform:scale(.8);opacity:.6}50%{transform:scale(1.15);opacity:1}}
+.no-zone-pulse .pvo-line,.no-zone-pulse .pvo-intercept{animation:none!important}
+@media(prefers-reduced-motion:reduce){.pvo-line,.pvo-intercept{animation:none!important}.pvo-missile{display:none}}

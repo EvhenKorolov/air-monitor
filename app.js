@@ -74,7 +74,7 @@ const cityLayer=map?L.layerGroup().addTo(map):null;
 const trajectoryLayer=map?new TrajectoryLayer(map,TYPES,{validType,icon:(k,l)=>iconNode(k,l)}):null;
 const impactLayer=map&&typeof ImpactLayer==='function'?new ImpactLayer(map,{types:TYPES}):null;
 let impacts=[];
-function renderImpacts(offline=stale()){if(impactLayer)impactLayer.update(impacts,{filter:mapFilter(),offline,validType});}
+function renderImpacts(offline=stale()){if(impactLayer)impactLayer.update(impacts,{filter:mapFilter(),offline,validType,targets:trajectories});}
 function renderTrajectories(offline=stale()){
  const filter=mapFilter();
  const stats=trajectoryLayer?trajectoryLayer.update(trajectories,{filter,offline}):{targets:0,launches:0};
