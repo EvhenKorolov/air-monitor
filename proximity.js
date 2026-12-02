@@ -58,7 +58,7 @@ class ProximityGuard {
         this.check();
       };
     }
-    if (this.banner) this.banner.onclick = () => { const t = this.threats[0]; if (t) this.onFocus(t); };
+    if (this.banner) this.banner.onclick = () => { const t = this.threats[0] || this.approach; if (t) this.onFocus(t); };
   }
 
   /** Нові дані API: цілі (лише над Україною) і вибухи/влучання. */
@@ -108,7 +108,24 @@ class ProximityGuard {
     }
     this.threats = inside;
     this.draw();
-    this.setBanner(inside[0] || null, inside.length);
+    // ще не в колі, але летить у ваш бік (≤ 80 км) — попередження з підлітним часом
+    this.approach = null;
+    if (!inside.length && typeof amThreatTo === 'function') {
+      for (const t of this.items.trajectories) {
+        const r = amThreatTo(t, this.fix, this.radiusKm);
+        if (r && (r.mode === 'approach' || r.mode === 'target') && r.dist <= 80 && (!this.approach || r.dist < this.approach.distKm)) {
+          const p = t.current_point || t.target_point || {};
+          this.approach = { id: 'A' + t.id, kind: r.mode === 'target' ? 'course' : 'approach', type: t.threat_type, lat: +p.lat, lon: +p.lon,
+            label: p.label, raw: t, distKm: r.dist, eta: r.eta };
+        }
+      }
+      if (this.approach && !this.seen.has(this.approach.id)) {
+        this.seen.set(this.approach.id, { inside: false, leftAt: now, alertedAt: now });
+        try { navigator.vibrate?.([200, 100, 200]); } catch { /* */ }
+        try { this.tg?.HapticFeedback?.notificationOccurred?.('warning'); } catch { /* */ }
+      }
+    }
+    this.setBanner(inside[0] || this.approach || null, inside.length);
     if (fresh.length) this.alarm(fresh[0]);
   }
 
@@ -131,6 +148,12 @@ class ProximityGuard {
     if (!c) { el.hidden = true; return; }
     el.hidden = false;
     const what = this.label(c);
+    el.classList.toggle('is-warn', c.kind === 'approach');
+    if (c.kind === 'approach') {
+      el.innerHTML = `<b>↗ Летить у ваш бік</b><span>${what} · ${c.distKm.toFixed(0)} км від вас` + (c.eta ? ` · ≈${c.eta} хв` : '') +
+        ` · зараз: ${c.label || '—'}</span><small>Курс проходить поруч із вашою геопозицією. Будьте готові до укриття. Натисніть — показати.</small>`;
+      return;
+    }
     const where = c.kind === 'course' ? `курс на ${c.label}` : c.label;
     el.innerHTML = `<b>⚠ Загроза поруч</b><span>${what} · ${c.distKm < 1 ? Math.round(c.distKm * 1000) + ' м' : c.distKm.toFixed(1).replace('.', ',') + ' км'} від вас · ${where}` +
       (n > 1 ? ` · ще ${n - 1}` : '') + '</span><small>У радіусі ' + this.radiusKm + ' км. Прямуйте в укриття. Натисніть — показати на карті.</small>';

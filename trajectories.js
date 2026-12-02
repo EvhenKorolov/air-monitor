@@ -252,6 +252,12 @@ function trajSpeedInfo(it) {
   return { kmh: it.speed_kmh, measured: it.speed_measured, eta };
 }
 
+/** Надійність: скільки каналів незалежно повідомили про ціль. */
+function trajReliability(it) {
+  const n = (it.sources || []).length;
+  return n >= 3 ? `підтверджено ${n} каналами` : n === 2 ? 'підтверджено 2 каналами' : n === 1 ? '1 джерело, не підтверджено' : 'джерело невідоме';
+}
+
 function trajAgeText(at, now) {
   if (!Number.isFinite(at)) return 'час невідомий';
   const min = Math.max(0, Math.round((now - at) / 60000));
@@ -266,8 +272,9 @@ function trajAgeOpacity(at, now) {
 }
 
 class TrajectoryLayer {
-  constructor(map, types, { validType, icon } = {}) {
+  constructor(map, types, { validType, icon, myEta } = {}) {
     this.map = map;
+    this.myEta = myEta || null;          // (ціль) → рядок «до вас ~N км · ≈M хв» або null
     this.types = types;
     this.validType = validType || (t => (types[t] ? t : 'general'));
     this.icon = icon;
@@ -351,7 +358,7 @@ class TrajectoryLayer {
   targetMarker(it, pos, heading, offset, opacity, now) {
     const v = this.style(it.type, it);
     const wrap = document.createElement('span');
-    wrap.className = 'target-badge anim-' + it.type + (it.ru ? ' is-ru' : '') + (pos.role === 'target' ? ' is-course-only' : '')
+    wrap.className = 'target-badge anim-' + it.type + (it.ru ? ' is-ru' : '') + ((it.sources || []).length >= 2 ? ' is-confirmed' : '') + (pos.role === 'target' ? ' is-course-only' : '')
       + (Number.isFinite(it.at_ms) && now - it.at_ms < 5 * 60000 ? ' is-fresh' : '');
     wrap.style.setProperty('--marker-color', v.color);
     wrap.style.opacity = opacity.toFixed(2);
@@ -425,7 +432,8 @@ class TrajectoryLayer {
         sp ? [['speed', `${sp.measured ? '' : '≈'}${sp.kmh} км/год`], ['target', sp.eta ? `до цілі ~${sp.eta} хв` : (sp.measured ? 'виміряна' : 'типова')]] : null,
         z ? ['zone', `ураження ≈${z.coreKm.toFixed(1)} км · відхилення до ${z.outerKm.toFixed(0)} км` +
           (z.factor > 1.08 ? ' (ширше: ціль далеко / давно без оновлень)' : z.factor < 0.92 ? ' (уточнено: ціль близько)' : '')] : null,
-        ['radio', 'оновлено ' + trajAgeText(it.at_ms, now)],
+        this.myEta ? this.myEta(it) : null,
+        ['radio', trajReliability(it) + ' · оновлено ' + trajAgeText(it.at_ms, now)],
       ],
       note: avia && it.inferred ? 'Позиція літака орієнтовна: за напрямком пусків'
         : it.ru ? 'Дані російських моніторингових каналів — не перевірені' : '',
