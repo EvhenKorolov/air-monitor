@@ -789,3 +789,10 @@ body{padding-bottom:calc(var(--sheet-peek) + var(--sheet-bottom) + 24px)}
 .live-badge.is-live{color:#22c55e;border-color:rgba(34,197,94,.5);opacity:1}
 .live-badge.is-live::before{content:"";display:inline-block;width:6px;height:6px;margin-right:5px;border-radius:50%;background:#22c55e;vertical-align:1px;animation:live-dot 1.6s ease-in-out infinite}
 @keyframes live-dot{50%{opacity:.25}}
+/* v36: кнопка «Мордор» */
+.ru-tower{display:inline-grid;place-items:center;width:16px;height:19px}
+.ru-tower svg{width:16px;height:19px;filter:drop-shadow(0 0 3px rgba(239,68,68,.55))}
+.ru-toggle.is-on .ru-tower svg{filter:drop-shadow(0 0 5px rgba(249,115,22,.9))}
+.impact-power .impact-wave{border-color:#facc15}
+.impact-power .impact-glow{background:radial-gradient(circle,rgba(250,204,21,.35),transparent 70%)}
+.impact-power .impact-label b{color:#fde047}

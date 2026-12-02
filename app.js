@@ -105,12 +105,12 @@ function ruButton(){
  b.setAttribute('aria-pressed',String(on));b.classList.toggle('is-on',on);
  const n=s?s.regions:0,badge=b.querySelector('.ru-badge');
  badge.textContent=s&&n?String(n):'';badge.classList.toggle('is-red',Boolean(s&&s.red));
- b.title=s?`Небо над Росією: регіонів з небезпекою — ${n}${s.red?` (ракетна — ${s.red})`:''}, цілей — ${s.targets}, подій — ${s.impacts}, закритих аеропортів — ${s.airports}`:'Небо над Росією';
+ b.title=s?`Мордор — небо над Росією: регіонів з небезпекою — ${n}${s.red?` (ракетна — ${s.red})`:''}, цілей — ${s.targets}, подій — ${s.impacts}, закритих аеропортів — ${s.airports}`:'Небо над Росією';
 }
 if(map&&ruLayer){
  const ctl=L.control({position:'topright'});
  ctl.onAdd=()=>{const b=L.DomUtil.create('button','ru-toggle');b.id='ru-toggle';b.type='button';b.setAttribute('aria-pressed','false');
-  b.innerHTML='<span class="ru-flag" aria-hidden="true"></span><span>Росія</span><span class="ru-badge"></span>';
+  b.innerHTML='<span class="ru-tower" aria-hidden="true"><svg viewBox="0 0 20 24"><path d="M4 23V9H2.5V4.5h2v2h2v-2h2v2h3v-2h2v2h2v-2h2V9H16v14Z" fill="#1f1f24" stroke="#ef4444" stroke-width="1.1" stroke-linejoin="round"/><path d="M8 23v-4.5a2 2 0 0 1 4 0V23" fill="#0b0b0e" stroke="#ef4444" stroke-width=".9"/><path d="M7 12.5h1.6v3H7zM11.4 12.5H13v3h-1.6z" fill="#f97316"/></svg></span><span>Мордор</span><span class="ru-badge"></span>';
   L.DomEvent.disableClickPropagation(b);
   b.onclick=()=>{const on=!ruLayer.enabled;try{window.localStorage?.setItem('am-ru',on?'1':'0')}catch{}ruLayer.setEnabled(on);};
   return b;};

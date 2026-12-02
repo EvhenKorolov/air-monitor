@@ -8,13 +8,18 @@ const IMPACT_KINDS = {
   hit: { label: 'Влучання / приліт', color: '#ff3b1f', short: 'ВЛУЧАННЯ' },
   blast: { label: 'Вибухи', color: '#ff8a1f', short: 'ВИБУХИ' },
   pvo: { label: 'Працює ППО', color: '#38bdf8', short: 'ППО' },
+  power: { label: 'Аварійне відключення світла', color: '#facc15', short: 'БЕЗ СВІТЛА' },
 };
+const IMPACT_TTL_BY_KIND = { power: 6 * 3600 * 1000 };   // знеструмлення тримається годинами
+const impactTtl = it => IMPACT_TTL_BY_KIND[it.kind] || IMPACT_TTL_MS;
 const IMPACT_TTL_MS = 45 * 60 * 1000;
 
 const IMPACT_SVG = {
   // багатопроменевий спалах + ядро + уламки
   burst: `<svg viewBox="0 0 40 40" aria-hidden="true"><path class="ib-outer" d="M20 1.5l3.4 9.2 8.4-5-2.6 9.4 9.3.4-7.6 5.7 7.2 6.1-9.5.3 2.3 9.3-8.1-5.4-3 9.1-3.4-9.1-8 5.6 2.1-9.4-9.4-.1 7.4-6-7.6-5.5 9.3-.6-2.8-9.3 8.6 5Z"/><path class="ib-inner" d="M20 9l2.4 6.1 5.8-3-2.1 6.2 6.3 1.6-6 2.6 3.7 5.3-6.3-1.1-.5 6.5-3.3-5.6-3.6 5.4-.3-6.5-6.4.9 3.9-5.1-5.8-2.8 6.4-1.4-1.9-6.3 5.7 3.2Z"/><circle class="ib-core" cx="20" cy="20.5" r="4.2"/><path class="ib-debris" d="M6 8l2.5 2.5M33.5 7.5 31 10M35 31l-2.6-2M5 32l2.8-2.2"/></svg>`,
   // ППО: спалах у повітрі + сегмент «щита»
+  // знеструмлення: блискавка в жовтому колі
+  power: `<svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="16" fill="#111827" stroke="#facc15" stroke-width="2.5"/><path d="M22.5 6 11 22.5h7.5L16.5 34 29 16.5h-7.6Z" fill="#facc15" stroke="#78350f" stroke-width="1"/></svg>`,
   pvo: `<svg viewBox="0 0 40 40" aria-hidden="true"><path class="ib-outer" d="M20 4l2.6 7.3 6.9-3.6-2.4 7.4 7.7 1-6.8 4.1 5.3 5.6-7.6-.5.4 7.7-5.1-5.9-5.4 5.7.6-7.7-7.6.3 5.5-5.4-6.7-4.3 7.7-.8-2.2-7.5 6.8 3.8Z"/><circle class="ib-core" cx="20" cy="19.5" r="4"/><path class="ib-shield" d="M20 25.5c4.2 1.2 7.5 1.2 10-.2v3.6c0 3.4-4.2 6.4-10 8.1-5.8-1.7-10-4.7-10-8.1v-3.6c2.5 1.4 5.8 1.4 10 .2Z"/></svg>`,
 };
 
@@ -95,10 +100,10 @@ class ImpactLayer {
     const k = IMPACT_KINDS[it.kind];
     const g = document.createElement('span');
     g.className = 'gt-burst';
-    g.innerHTML = it.kind === 'pvo' ? IMPACT_SVG.pvo : IMPACT_SVG.burst;
+    g.innerHTML = (IMPACT_SVG[it.kind] || IMPACT_SVG.burst);
     const note = it.precision === 'channel' ? 'Місце не названо — показано місто каналу'
       : it.precision === 'region' ? 'Названо лише область — точне місце невідоме' : '';
-    const cause = it.ru ? (it.cause === 'missile' ? 'ракетний удар' : 'атака БпЛА')
+    const cause = it.kind === 'power' ? '' : it.ru ? (it.cause === 'missile' ? 'ракетний удар' : 'атака БпЛА')
       : it.cause ? ((this.types[it.cause] || {}).label || it.cause) : '';
     return glassTip({
       color: it.intercept ? '#22c55e' : k.color, glyph: g,
@@ -116,7 +121,7 @@ class ImpactLayer {
   marker(it, now) {
     const k = IMPACT_KINDS[it.kind];
     const age = now - it.updated_ms;
-    const opacity = Math.max(0.35, 1 - 0.65 * Math.min(1, age / IMPACT_TTL_MS));
+    const opacity = Math.max(0.35, 1 - 0.65 * Math.min(1, age / impactTtl(it)));
     const big = it.kind === 'hit' ? 46 : it.kind === 'blast' ? 40 : 34;
     const wrap = document.createElement('span');
     wrap.className = `impact impact-${it.kind}` + (it.intercept ? ' is-intercept' : '') + (it.ru ? ' is-ru' : '') + (age < 3 * 60000 ? ' is-new' : age < 12 * 60000 ? ' is-recent' : ' is-old')
@@ -139,7 +144,7 @@ class ImpactLayer {
     }
     const burst = document.createElement('span');
     burst.className = 'impact-burst';
-    burst.innerHTML = it.kind === 'pvo' ? IMPACT_SVG.pvo : IMPACT_SVG.burst;
+    burst.innerHTML = (IMPACT_SVG[it.kind] || IMPACT_SVG.burst);
     wrap.append(burst);
     if (it.reports > 1) {
       const n = document.createElement('span');
@@ -264,7 +269,7 @@ class ImpactLayer {
   update(rawList, { filter = 'all', offline = false, now = Date.now(), validType, targets = [] } = {}) {
     const show = this.visible && !offline && (filter === 'all' || filter === 'impact');
     const items = show ? (Array.isArray(rawList) ? rawList : [])
-      .map(r => impactClean(r, validType)).filter(it => it && now - it.updated_ms <= IMPACT_TTL_MS)
+      .map(r => impactClean(r, validType)).filter(it => it && now - it.updated_ms <= impactTtl(it))
       .sort((a, b) => a.updated_ms - b.updated_ms) : [];
     const goals = items.some(i => i.kind === 'pvo') ? this.targetPositions(targets, validType) : [];
     const sig = JSON.stringify([show, Math.floor(now / 60000), items.map(i => [i.id, i.updated_ms, i.kind, i.reports]),
