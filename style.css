@@ -805,3 +805,9 @@ body{padding-bottom:calc(var(--sheet-peek) + var(--sheet-bottom) + 24px)}
 .impact-power_sched .impact-wave{border-color:#a3a3a3}
 .impact-power_sched .impact-glow{background:none}
 .impact-power_sched .impact-label b{color:#e5e5e5}
+/* v38: перехід до цілі з панелі «Цілі» */
+.threat-count-chip[role=button]{cursor:pointer;transition:transform .12s,box-shadow .12s}
+.threat-count-chip[role=button]:hover{transform:translateY(-1px);box-shadow:0 0 0 1px var(--chip-color),0 4px 12px rgba(0,0,0,.35)}
+.threat-count-chip[role=button]:focus-visible{outline:2px solid var(--chip-color);outline-offset:2px}
+.target-badge.is-focus{animation:target-focus 1.1s ease-out 3}
+@keyframes target-focus{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--marker-color) 90%,transparent)}100%{box-shadow:0 0 0 22px transparent}}

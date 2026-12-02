@@ -14,7 +14,7 @@
  *   точки запуску      окремий маркер, однакові місця об'єднуються.
  */
 const TRAJ_FALLBACK_LABEL = 'Повітряний простір України';
-const TRAJ_TTL_MS = 50 * 60 * 1000;   // бекенд сам прибирає цілі за типом (Shahed — 45 хв); тут лише захист від застарілих даних
+const TRAJ_TTL_MS = 32 * 60 * 1000;   // бекенд сам прибирає цілі за типом (Shahed — 30 хв без згадок); тут — запобіжник від застарілих даних
 const TRAJ_SAME_PLACE_DEG = 0.02;
 
 /*
@@ -36,11 +36,22 @@ const IMPACT_ZONES = {
 
 /** {coreKm, outerKm} для цілі або null, якщо зону малювати не варто. */
 const TRAJ_RU_COLOR = '#60a5fa';
-// над Росією летять українські засоби — власні назви замість «Шахед»
+// над Росією летять українські засоби — власні піктограми й назви замість «Шахед»
 const TRAJ_RU_NAMES = {
-  drone: { label: 'БпЛА над Росією', short: 'БПЛА' },
-  jet_uav: { label: 'Реактивний БпЛА над Росією', short: 'РЕАКТ' },
-  missile: { label: 'Ракета над Росією', short: 'РАКЕТА' },
+  drone: { label: 'Далекобійний БпЛА (FP-1 / «Лютий»)', short: 'БПЛА', icon: 'ua_fp1' },
+  jet_uav: { label: 'Реактивний ракето-дрон («Барс» / «Пекло»)', short: 'РЕАКТ', icon: 'ua_bars' },
+  missile: { label: 'Крилата ракета («Нептун» / «Фламінго»)', short: 'РАКЕТА', icon: 'ua_neptune' },
+};
+// модель з повідомлення (бекенд: model_key) → піктограма й підпис
+const TRAJ_RU_MODELS = {
+  fp1: { label: 'FP-1 / FP-2 (Fire Point)', short: 'FP-1', icon: 'ua_fp1' },
+  liutyi: { label: 'БпЛА «Лютий»', short: 'ЛЮТИЙ', icon: 'ua_liutyi' },
+  bober: { label: 'БпЛА «Бобер»', short: 'БОБЕР', icon: 'ua_liutyi' },
+  bars: { label: 'Ракето-дрон «Барс»', short: 'БАРС', icon: 'ua_bars' },
+  peklo: { label: 'Ракето-дрон «Пекло»', short: 'ПЕКЛО', icon: 'ua_bars' },
+  palianytsia: { label: 'Ракето-дрон «Паляниця»', short: 'ПАЛЯНИЦЯ', icon: 'ua_bars' },
+  flamingo: { label: 'Крилата ракета FP-5 «Фламінго»', short: 'ФЛАМІНГО', icon: 'ua_flamingo' },
+  neptune: { label: 'Крилата ракета «Нептун»', short: 'НЕПТУН', icon: 'ua_neptune' },
 };
 
 function impactZone(item) {
@@ -100,6 +111,7 @@ function normalizeTrajectory(raw, validType = t => t || 'general') {
     model: typeof raw.model === 'string' ? raw.model.slice(0, 16) : null,
     inferred: raw.inferred === true,
     ru: raw.country === 'RU',
+    modelKey: typeof raw.model_key === 'string' && /^[a-z0-9]{2,16}$/.test(raw.model_key) ? raw.model_key : null,
     speed_kmh: Number.isFinite(Number(raw.speed_kmh)) && Number(raw.speed_kmh) > 0 ? Math.round(Number(raw.speed_kmh)) : null,
     speed_measured: raw.speed_measured === true,
     sources: Array.isArray(raw.sources) ? raw.sources.filter(x => typeof x === 'string').slice(0, 6) : [],
@@ -267,7 +279,7 @@ class TrajectoryLayer {
   style(type, it = null) {
     const v = this.types[type] || this.types.general;
     // цілі над Росією (шар «Росія») — свій синій колір, щоб не плутати із загрозами для України
-    if (it && it.ru) return { ...v, ...(TRAJ_RU_NAMES[type] || TRAJ_RU_NAMES.drone), color: TRAJ_RU_COLOR };
+    if (it && it.ru) return { ...v, ...(TRAJ_RU_NAMES[type] || TRAJ_RU_NAMES.drone), ...(TRAJ_RU_MODELS[it.modelKey] || {}), color: TRAJ_RU_COLOR };
     return { ...v, color: v.mapColor || v.color };
   }
 
@@ -335,7 +347,7 @@ class TrajectoryLayer {
     }
     const tag = document.createElement('span');
     tag.className = 'target-tag';
-    tag.textContent = (it.model || v.short || '').toUpperCase();
+    tag.textContent = (it.ru ? v.short : (it.model || v.short) || '').toUpperCase();
     if (it.inferred) wrap.classList.add('is-inferred');
     wrap.append(tag);
     // час виявлення + лічильник тривалості (оновлюється щосекунди без перемальовування шару)
@@ -478,6 +490,33 @@ class TrajectoryLayer {
   }
 
   /** Перемальовує шар лише коли змінилися дані, фільтр або минула хвилина. */
+  /** Перелетіти до цілі (клік по піктограмі в панелі «Цілі»): наблизити, підсвітити, показати підказку. */
+  focus(id) {
+    const mk = this.markerById && this.markerById.get(id);
+    if (!mk) return false;
+    this.focusId = id;
+    this.focusAt = Date.now();
+    const ll = mk.getLatLng();
+    const zoom = Math.max(this.map.getZoom(), 9);
+    this.map.once('moveend', () => {
+      const cur = this.markerById.get(id);        // за час польоту шар міг перемалюватися
+      if (cur) this.highlight(cur);
+    });
+    this.map.flyTo(ll, zoom, { duration: 0.7 });
+    return true;
+  }
+
+  highlight(mk) {
+    const el = mk.getElement && mk.getElement();
+    const badge = el && el.querySelector('.target-badge');
+    if (badge) {
+      badge.classList.remove('is-focus');
+      void badge.offsetWidth;
+      badge.classList.add('is-focus');
+    }
+    if (mk.getTooltip()) mk.openTooltip();
+  }
+
   update(rawList, { filter = 'all', offline = false, now = Date.now() } = {}) {
     const items = offline ? [] : (Array.isArray(rawList) ? rawList : [])
       .map(t => normalizeTrajectory(t, this.validType))
@@ -485,6 +524,7 @@ class TrajectoryLayer {
 
     const signature = JSON.stringify([offline, filter, this.showZones, Math.floor(now / 60000), items.map(t => [t.id, t.at_ms])]);
     if (signature === this.signature) return this.stats;
+    this.markerById = new Map();
     this.signature = signature;
     this.group.clearLayers();
     this.movers = [];
@@ -549,7 +589,10 @@ class TrajectoryLayer {
         heading = this.screenAngle(it.launch, it.current);
       }
 
-      this.group.addLayer(this.targetMarker(it, pos, heading, offsets[i], opacity, now));
+      const mk = this.targetMarker(it, pos, heading, offsets[i], opacity, now);
+      this.markerById.set(it.id, mk);
+      this.group.addLayer(mk);
+      if (this.focusId === it.id && now - this.focusAt < 8000) this.highlight(mk);
     });
 
     this.stats = { targets: items.length, launches: sites.length };

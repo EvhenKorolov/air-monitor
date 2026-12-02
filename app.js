@@ -187,6 +187,26 @@ function dateText(ms){return Number.isFinite(ms)?new Date(ms).toLocaleString('uk
 function timer(){const a=selectedState();$('timer-value').textContent=a.status==='active'?format(Date.now()-a.started_at_ms):a.status==='ended'?format(a.ended_at_ms-a.started_at_ms):'—'}
 function row(text,subtitle,color,iconTypes=null){const e=document.createElement('div');e.className='event';const main=document.createElement('div');main.className='event-main';main.style.color=color;if(iconTypes)main.append(iconGroupNode(iconTypes,'event-glyphs'));const label=document.createElement('span');label.className='event-main-text';label.textContent=text;main.append(label);const small=document.createElement('small');small.textContent=subtitle;e.append(main,small);return e}
 /** «Цілі в області»: піктограма + кількість за кожним типом і загальна сума. */
+/** Цілі обраного типу в обраній області / місті — для переходу до них на карті. */
+function areaTargets(type,region,city){
+ const key=city?city.toLowerCase():null;
+ return trajectories.filter(t=>{
+  if(!t||validType(t.threat_type)!==type)return false;
+  const p=t.current_point||t.target_point;if(!p)return false;
+  return key?String(p.label||'').toLowerCase().startsWith(key):p.region===region;
+ }).sort((a,b)=>(b.updated_ms||b.at_ms||0)-(a.updated_ms||a.at_ms||0));
+}
+const chipCycle={};
+function focusThreat(type){
+ const list=areaTargets(type,selected(),selectedCity());if(!list.length||!trajectoryLayer)return;
+ // повторні кліки — по черзі до кожної цілі цього типу
+ const i=(chipCycle[type]=((chipCycle[type]??-1)+1)%list.length);
+ // фільтр карти може ховати цей тип — скидаємо на «усі»
+ const f=$('trajectory-filter');if(f&&f.value!=='all'&&!trajMatchesFilter({type,types:[type]},f.value)){f.value='all';rememberSelect('trajectory-filter','am-map-filter');renderTrajectories();}
+ const id=String(list[i].id??list[i].key??'');
+ if(!trajectoryLayer.focus(id)){renderTrajectories();trajectoryLayer.focus(id);}
+ if(window.innerWidth<900)$('map')?.scrollIntoView({behavior:'smooth',block:'center'});
+}
 function renderAreaCounts(counts,offline,where){
  const box=$('threat-counts');if(!box)return;box.replaceChildren();
  const order=['ballistic','cruise','missile','banderol','kab','jet_uav','drone','molniya','fpv','lancet','recon','general','mig31','tac_avia','strat_avia'];
@@ -197,7 +217,10 @@ function renderAreaCounts(counts,offline,where){
  head.textContent='Цілі: '+where+' · всього '+total;box.append(head);
  const list=document.createElement('div');list.className='threat-counts-list';
  for(const t of rows){const v=TYPES[t]||TYPES.general,chip=document.createElement('span');chip.className='threat-count-chip';chip.style.setProperty('--chip-color',v.mapColor||v.color);chip.title=v.label;
-  chip.append(iconNode(v.icon,v.label,'threat-count-glyph'));const n=document.createElement('b');n.textContent=counts[t];const l=document.createElement('span');l.textContent=v.short||v.label;chip.append(n,l);list.append(chip);}
+  chip.append(iconNode(v.icon,v.label,'threat-count-glyph'));const n=document.createElement('b');n.textContent=counts[t];const l=document.createElement('span');l.textContent=v.short||v.label;chip.append(n,l);
+  chip.setAttribute('role','button');chip.tabIndex=0;chip.title=v.label+' — показати на карті'+(counts[t]>1?' (повторний клік — наступна)':'');
+  chip.onclick=()=>focusThreat(t);chip.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();focusThreat(t);}};
+  list.append(chip);}
  box.append(list);
 }
 function renderPublicAdvisories(offline){
