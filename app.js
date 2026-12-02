@@ -26,6 +26,9 @@ const TYPES = {
  fpv:{label:'FPV-дрон',icon:'fpv',theme:'orange',color:'#ff6b35',anim:'drone',short:'FPV',mapColor:'#4ade80'},
  recon:{label:'Розвідувальний БпЛА',icon:'recon',theme:'orange',color:'#ff9638',anim:'drone',short:'РОЗВ',mapColor:'#38bdf8'},
  lancet:{label:'«Ланцет»',icon:'lancet',theme:'orange',color:'#ff9638',anim:'drone',short:'ЛАНЦ',mapColor:'#2dd4bf'},
+ tac_avia:{label:'Тактична авіація (Су-34/35)',icon:'tac_avia',theme:'red',color:'#f97316',anim:'missile',short:'СУ-34',mapColor:'#fb923c'},
+ mig31:{label:'МіГ-31К — носій «Кинджалів»',icon:'mig31',theme:'red',color:'#ef4444',anim:'missile',short:'МІГ-31К',mapColor:'#f43f5e'},
+ strat_avia:{label:'Стратегічна авіація (Ту-95/160/22М3)',icon:'strat_avia',theme:'red',color:'#a78bfa',anim:'missile',short:'ТУ-95',mapColor:'#a78bfa'},
  clear:{label:'Відбій тривоги',icon:'clear',theme:'green',color:'#35d878',anim:'clear'},
  unknown:{label:'Немає актуальних даних',icon:'unknown',theme:'gray',color:'#8693a5',anim:'default'}
 };
@@ -41,7 +44,7 @@ function iconGroupNode(types,extraClass=''){
 }
 let backendTracks=true,analyzerVersion='';
 let districts={},cities={},events=[],trackEvents=[],publicAdvisories=[],areaAdvisories=[],trajectories=[];
-const ALL_VALID_TYPES=['general','drone','fpv','jet_uav','molniya','banderol','cruise','missile','ballistic','kab','recon','lancet','mixed'];
+const ALL_VALID_TYPES=['general','drone','fpv','jet_uav','molniya','banderol','cruise','missile','ballistic','kab','recon','lancet','tac_avia','mig31','strat_avia','mixed'];
 const THREAT_TYPES=ALL_VALID_TYPES.filter(t=>t!=='mixed');
 const validType=t=>ALL_VALID_TYPES.includes(t)?t:'general';
 const selected=()=>$('region').value;
@@ -148,7 +151,7 @@ function row(text,subtitle,color,iconTypes=null){const e=document.createElement(
 /** «Цілі в області»: піктограма + кількість за кожним типом і загальна сума. */
 function renderAreaCounts(counts,offline,where){
  const box=$('threat-counts');if(!box)return;box.replaceChildren();
- const order=['ballistic','cruise','missile','banderol','kab','jet_uav','drone','molniya','fpv','lancet','recon','general'];
+ const order=['ballistic','cruise','missile','banderol','kab','jet_uav','drone','molniya','fpv','lancet','recon','general','mig31','tac_avia','strat_avia'];
  const rows=offline?[]:order.filter(t=>counts[t]>0);
  box.hidden=!rows.length;if(!rows.length)return;
  const head=document.createElement('div');head.className='threat-counts-head';
@@ -296,7 +299,7 @@ function rememberSelect(id,key){try{storage?.setItem(key,$(id).value)}catch{}}
 
 function decorateStaticUi(){
  const keyBox=$('threat-key');
- if(keyBox){keyBox.replaceChildren();for(const t of ['drone','jet_uav','molniya','banderol','cruise','missile','ballistic','kab','fpv','recon','lancet']){const v=TYPES[t],chip=document.createElement('span');chip.className='threat-key-item';chip.style.color=v.mapColor||v.color;chip.title=v.label;chip.append(iconNode(t,v.label,'threat-key-glyph'));const tx=document.createElement('span');tx.textContent=v.short;chip.append(tx);keyBox.append(chip);}}
+ if(keyBox){keyBox.replaceChildren();for(const t of ['drone','jet_uav','molniya','banderol','cruise','missile','ballistic','kab','fpv','recon','lancet','tac_avia','mig31','strat_avia']){const v=TYPES[t],chip=document.createElement('span');chip.className='threat-key-item';chip.style.color=v.mapColor||v.color;chip.title=v.label;chip.append(iconNode(t,v.label,'threat-key-glyph'));const tx=document.createElement('span');tx.textContent=v.short;chip.append(tx);keyBox.append(chip);}}
  const heading=$('public-advisory-heading');
  if(heading){heading.replaceChildren();heading.append(iconNode('mixed','Загальні попередження','legend-glyph'));heading.append(document.createTextNode(' Загальні попередження'));}
  const legend=[['legend-alert','missile'],['legend-warning','drone'],['legend-clear','clear'],['legend-unknown','unknown']];

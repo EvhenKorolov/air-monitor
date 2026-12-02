@@ -86,17 +86,21 @@ class ImpactLayer {
   }
 
   tooltip(it, now) {
-    const box = document.createElement('div');
-    box.className = 'traj-tip';
-    const add = (tag, text) => { if (!text) return; const el = document.createElement(tag); el.textContent = text; box.append(el); };
-    add('strong', IMPACT_KINDS[it.kind].label + ' · ' + it.label);
-    if (it.precision === 'channel') add('div', 'Точне місце не названо — показано місто каналу');
-    if (it.precision === 'region') add('div', 'Названо лише область — місце невідоме');
-    if (it.cause) add('div', 'Ймовірна причина: ' + ((this.types[it.cause] || {}).label || it.cause));
-    add('div', 'Перше повідомлення о ' + (typeof trajClock === 'function' ? trajClock(it.at_ms) : '') + ' · ' + this.ageText(it.updated_ms, now));
-    add('div', 'Повідомлень: ' + it.reports + (it.sources.length ? ' · ' + it.sources.map(s => '@' + s).join(', ') : ''));
-    if (it.snippet) add('div', '«' + it.snippet + '»');
-    return box;
+    const k = IMPACT_KINDS[it.kind];
+    const g = document.createElement('span');
+    g.className = 'gt-burst';
+    g.innerHTML = it.kind === 'pvo' ? IMPACT_SVG.pvo : IMPACT_SVG.burst;
+    const note = it.precision === 'channel' ? 'Місце не названо — показано місто каналу'
+      : it.precision === 'region' ? 'Названо лише область — точне місце невідоме' : '';
+    return glassTip({
+      color: k.color, glyph: g, title: k.label, sub: it.label,
+      rows: [
+        it.cause ? ['info', 'ймовірно від: ' + ((this.types[it.cause] || {}).label || it.cause)] : null,
+        [['clock', 'перше о ' + trajClock(it.at_ms)], ['timer', this.ageText(it.updated_ms, now)]],
+        ['radio', `${it.reports} повідомл.` + (it.sources.length ? ' · ' + it.sources.slice(0, 3).map(s => '@' + s).join(' ') : '')],
+      ],
+      note, quote: it.snippet ? '«' + it.snippet + '»' : ''
+    });
   }
 
   marker(it, now) {
@@ -138,7 +142,7 @@ class ImpactLayer {
       pane: 'impactMarkers', keyboard: false, zIndexOffset: it.kind === 'hit' ? 50 : 0,
       icon: L.divIcon({ className: 'impact-wrap', html: wrap, iconSize: [big, big], iconAnchor: [big / 2, big / 2] })
     });
-    m.bindTooltip(this.tooltip(it, now), { direction: 'top', offset: [0, -big / 2] });
+    m.bindTooltip(this.tooltip(it, now), { ...GLASS, offset: [0, -big / 2] });
     return m;
   }
 
@@ -198,11 +202,10 @@ class ImpactLayer {
     });
     this.group.addLayer(marker);
     if (goal) {
-      const tip = document.createElement('div');
-      tip.className = 'traj-tip';
-      tip.textContent = `ППО (${it.label}) працює по цілі: ${goal.label}`;
+      const tip = glassTip({ color: '#22c55e', title: 'Працює ППО', sub: it.label, rows: [['target', 'по цілі: ' + goal.label]],
+        note: 'Позиція ППО умовна — місця батарей у повідомленнях немає' });
       L.polyline([[from.lat, from.lon], [to.lat, to.lon]], { pane: 'impactAreas', renderer: this.renderer, opacity: 0, weight: 14 })
-        .bindTooltip(tip, { sticky: true }).addTo(this.group);
+        .bindTooltip(tip, { ...GLASS, sticky: true }).addTo(this.group);
     }
     this.shots.push({ marker, box, from, to, period: 2200, phase: Math.random() });
   }

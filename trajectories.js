@@ -68,7 +68,7 @@ function normalizeTrajectory(raw, validType = t => t || 'general') {
 
   const launch = trajPoint(raw.launch_point, 'launch') || byRole('launch');
   let current = trajPoint(raw.current_point, 'current') || byRole('current', 'waypoint', 'area');
-  let target = trajPoint(raw.target_point, 'target') || byRole('target', 'projected');
+  let target = trajPoint(raw.target_point, raw.target_point && raw.target_point.role === 'strike' ? 'strike' : 'target') || byRole('target', 'projected', 'strike');
 
   // Заглушка бекенду «центр України» — не реальна позиція.
   if (current && current.label === TRAJ_FALLBACK_LABEL) current = null;
@@ -88,6 +88,8 @@ function normalizeTrajectory(raw, validType = t => t || 'general') {
     started_ms: Number.isFinite(Number(raw.started_ms)) && Number(raw.started_ms) > 0 ? Math.min(Number(raw.started_ms), Number.isFinite(at) ? at : Infinity) : (Number.isFinite(at) ? at : NaN),
     course_text: typeof raw.course_text === 'string' ? raw.course_text : '',
     count: Number.isFinite(raw.count) && raw.count > 1 ? Math.min(raw.count, 99) : null,
+    model: typeof raw.model === 'string' ? raw.model.slice(0, 16) : null,
+    inferred: raw.inferred === true,
     speed_kmh: Number.isFinite(Number(raw.speed_kmh)) && Number(raw.speed_kmh) > 0 ? Math.round(Number(raw.speed_kmh)) : null,
     speed_measured: raw.speed_measured === true,
     sources: Array.isArray(raw.sources) ? raw.sources.filter(x => typeof x === 'string').slice(0, 6) : [],
@@ -117,6 +119,59 @@ function groupLaunchSites(items) {
   return [...sites.values()];
 }
 
+/* ---- «Скляні» підказки: компактна картка з піктограмами замість суцільного тексту ---- */
+const TIP_ICONS = {
+  pin: '<path d="M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11Z"/><circle cx="12" cy="10" r="2.3"/>',
+  target: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r="1" fill="currentColor"/>',
+  launch: '<path d="M12 3c2.5 2 3.6 5 3.6 8.2V16H8.4v-4.8C8.4 8 9.5 5 12 3Z"/><path d="M9.5 19.5 12 22l2.5-2.5M8.4 13 6 16v2M15.6 13 18 16v2"/>',
+  clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+  timer: '<circle cx="12" cy="13.5" r="7.5"/><path d="M12 9.5v4l2.5 1.5M9.5 2.8h5M12 2.8V6"/>',
+  speed: '<path d="M4 15a8 8 0 1 1 16 0"/><path d="m12 15 4-5"/><circle cx="12" cy="15" r="1.3" fill="currentColor"/>',
+  zone: '<circle cx="12" cy="12" r="8.5" stroke-dasharray="3 2.4"/><circle cx="12" cy="12" r="4" fill="currentColor" fill-opacity=".35"/>',
+  radio: '<path d="M5 19a10 10 0 0 1 0-14M19 5a10 10 0 0 1 0 14M8 16a5.5 5.5 0 0 1 0-8M16 8a5.5 5.5 0 0 1 0 8"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/>',
+  count: '<path d="M4 7h16M4 12h16M4 17h10"/>',
+  info: '<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5M12 7.6v.4"/>',
+};
+function tipIcon(name) {
+  const s = document.createElement('span');
+  s.className = 'gt-ic';
+  s.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${TIP_ICONS[name] || TIP_ICONS.info}</svg>`;
+  return s;
+}
+/**
+ * opts: {color, glyph (HTMLElement), title, sub, rows: [[icon, text] | [[icon,text],[icon,text]]], quote, note}
+ * Рядок-масив з двох пар — два факти в одному рядку (час + тривалість, швидкість + ETA).
+ */
+function glassTip({ color = '#94a3b8', glyph = null, title = '', sub = '', rows = [], quote = '', note = '' }) {
+  const box = document.createElement('div');
+  box.className = 'gt';
+  box.style.setProperty('--gt-c', color);
+  const head = document.createElement('div');
+  head.className = 'gt-head';
+  if (glyph) { const g = document.createElement('span'); g.className = 'gt-glyph'; g.append(glyph); head.append(g); }
+  const ht = document.createElement('div');
+  const b = document.createElement('b'); b.textContent = title; ht.append(b);
+  if (sub) { const sm = document.createElement('small'); sm.textContent = sub; ht.append(sm); }
+  head.append(ht);
+  box.append(head);
+  const grid = document.createElement('div');
+  grid.className = 'gt-rows';
+  const cell = ([icon, text]) => { const c = document.createElement('span'); c.className = 'gt-cell'; c.append(tipIcon(icon)); const t = document.createElement('span'); t.textContent = text; c.append(t); return c; };
+  for (const r of rows) {
+    if (!r) continue;
+    const row = document.createElement('div');
+    row.className = 'gt-row';
+    if (Array.isArray(r[0])) { for (const part of r) if (part && part[1]) row.append(cell(part)); }
+    else if (r[1]) row.append(cell(r));
+    if (row.children.length) grid.append(row);
+  }
+  if (grid.children.length) box.append(grid);
+  if (note) { const n = document.createElement('div'); n.className = 'gt-note'; n.textContent = note; box.append(n); }
+  if (quote) { const q = document.createElement('div'); q.className = 'gt-quote'; q.textContent = quote; box.append(q); }
+  return box;
+}
+const GLASS = { className: 'glass-tip', direction: 'top', opacity: 1 };
+
 /** «14:32» за київським часом. */
 function trajClock(ms) {
   if (!Number.isFinite(ms)) return '--:--';
@@ -140,7 +195,7 @@ function trajKm(a, b) {
 
 /** «≈185 км/год», «до цілі ~7 хв» для цілі з відомою швидкістю. */
 function trajSpeedInfo(it) {
-  if (!it.speed_kmh) return null;
+  if (!it.speed_kmh || it.inferred) return null;
   const from = it.current, to = it.target && it.target.role === 'target' ? it.target : null;
   let eta = null;
   if (from && to) {
@@ -237,11 +292,10 @@ class TrajectoryLayer {
       icon: L.divIcon({ className: 'launch-site-wrap', html, iconSize: [26, 26], iconAnchor: [13, 13] })
     });
     const kinds = [...site.types].map(t => this.style(t).label).join(', ');
-    m.bindTooltip(this.tooltip([
-      'Точка запуску: ' + site.point.label,
-      kinds,
-      (site.count > 1 ? `Цілей з цього району: ${site.count} · ` : '') + 'останнє: ' + trajAgeText(site.last_at, now)
-    ]), { direction: 'top', offset: [0, -12] });
+    m.bindTooltip(glassTip({
+      color, title: 'Точка запуску', sub: site.point.label,
+      rows: [['launch', kinds], [['count', site.count > 1 ? `${site.count} цілей звідси` : '1 ціль'], ['clock', trajAgeText(site.last_at, now)]]]
+    }), { ...GLASS, offset: [0, -12] });
     return m;
   }
 
@@ -268,7 +322,8 @@ class TrajectoryLayer {
     }
     const tag = document.createElement('span');
     tag.className = 'target-tag';
-    tag.textContent = v.short || '';
+    tag.textContent = (it.model || v.short || '').toUpperCase();
+    if (it.inferred) wrap.classList.add('is-inferred');
     wrap.append(tag);
     // час виявлення + лічильник тривалості (оновлюється щосекунди без перемальовування шару)
     const clock = document.createElement('span');
@@ -300,23 +355,31 @@ class TrajectoryLayer {
       pane: 'trajectoryMarkers', zIndexOffset: 200, keyboard: false,
       icon: L.divIcon({ className: 'target-badge-wrap', html: wrap, iconSize: [34, 34], iconAnchor: [17 - offset[0], 17 - offset[1]] })
     });
-    const where = pos.role === 'target'
-      ? `Курс на ${pos.label} (поточна позиція не вказана)`
-      : pos.role === 'launch' ? `Запуск: ${pos.label}` : `Позиція: ${pos.label}`;
+    const avia = ['tac_avia', 'mig31', 'strat_avia'].includes(it.type);
+    const where = pos.role === 'target' ? `Курс на ${pos.label} · позиція невідома`
+      : pos.role === 'launch' ? `Запуск: ${pos.label}` : pos.label + (it.inferred && !/орієнтовно/.test(pos.label) ? ' (орієнтовно)' : '');
     const course = it.target && pos !== it.target
-      ? (it.target.role === 'projected' ? 'Напрямок: ' + (it.direction || it.target.label) : 'Курс на ' + it.target.label)
+      ? (it.target.role === 'strike' ? 'Пуски по: ' + it.target.label
+        : it.target.role === 'projected' ? 'Напрямок: ' + (it.direction || it.target.label) : 'Курс на ' + it.target.label)
       : '';
-    m.bindTooltip(this.tooltip([
-      it.types.map(t => this.style(t).label).join(' + ') + (it.count ? ` · ${it.count} шт.` : ''),
-      where,
-      course,
-      it.launch && pos !== it.launch ? 'Звідки: ' + it.launch.label : '',
-      (sp => sp ? `Швидкість ${sp.measured ? '' : '≈'}${sp.kmh} км/год (${sp.measured ? 'за зміною позиції в повідомленнях' : 'типова для цього типу'})`
-        + (sp.eta ? ` · до цілі ≈ ${sp.eta} хв` : '') : '')(trajSpeedInfo(it)),
-      (z => z ? `Зона можливого ураження ≈ ${z.coreKm.toFixed(1)} км, відхилення до ${z.outerKm.toFixed(0)} км (орієнтовно)` : '')(impactZone(it)),
-      'Виявлено о ' + trajClock(it.started_ms) + ' · останнє оновлення: ' + trajAgeText(it.at_ms, now) + (it.sources.length ? ' · джерела: ' + it.sources.map(x => '@' + x).join(', ') : ''),
-      it.snippet ? '«' + it.snippet + '»' : ''
-    ]), { direction: 'top', offset: [offset[0], offset[1] - 20] });
+    const z = impactZone(it);
+    const glyph = this.icon ? this.icon(v.icon, '') : null;
+    m.bindTooltip(glassTip({
+      color: v.color, glyph,
+      title: (it.model ? it.model + ' · ' : '') + v.label,
+      sub: [it.count ? `${it.count} шт.` : '', it.sources.length ? it.sources.slice(0, 3).map(x => '@' + x).join(' ') : ''].filter(Boolean).join(' · '),
+      rows: [
+        ['pin', where],
+        course ? [it.target.role === 'strike' ? 'zone' : 'target', course] : null,
+        it.launch && pos !== it.launch ? ['launch', 'Звідки: ' + it.launch.label] : null,
+        [['clock', 'виявлено ' + trajClock(it.started_ms)], ['timer', trajDuration(now - it.started_ms)]],
+        sp ? [['speed', `${sp.measured ? '' : '≈'}${sp.kmh} км/год`], ['target', sp.eta ? `до цілі ~${sp.eta} хв` : (sp.measured ? 'виміряна' : 'типова')]] : null,
+        z ? ['zone', `ураження ≈${z.coreKm.toFixed(1)} км · відхилення до ${z.outerKm.toFixed(0)} км`] : null,
+        ['radio', 'оновлено ' + trajAgeText(it.at_ms, now)],
+      ],
+      note: avia && it.inferred ? 'Позиція літака орієнтовна: за напрямком пусків' : '',
+      quote: it.snippet ? '«' + it.snippet + '»' : ''
+    }), { ...GLASS, offset: [offset[0], offset[1] - 20] });
     return m;
   }
 
@@ -463,10 +526,11 @@ class TrajectoryLayer {
           const km = trajKm(from, it.target), k = km > 40 ? 40 / km : 1;
           to = { ...it.target, lat: from.lat + (it.target.lat - from.lat) * k, lon: from.lon + (it.target.lon - from.lon) * k };
         }
+        const strike = it.target.role === 'strike';   // напрямок пусків КАБ з літака — не політ самого літака
         L.polyline([[from.lat, from.lon], [to.lat, to.lon]],
-          { ...line, weight: 2.5, opacity: 0.9 * opacity, className: 'traj-course' }).addTo(this.group);
+          { ...line, weight: strike ? 2 : 2.5, opacity: 0.9 * opacity, className: strike ? 'traj-strike' : 'traj-course' }).addTo(this.group);
         this.group.addLayer(this.arrowHead(to, heading, v.color, opacity));
-        if (opacity > 0.5) this.addMover(it, from, to, heading);
+        if (opacity > 0.5 && !strike) this.addMover(it, from, to, heading);
       } else if (it.launch && it.current) {
         heading = this.screenAngle(it.launch, it.current);
       }

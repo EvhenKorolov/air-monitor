@@ -43,7 +43,7 @@ function cleanAreaAdvisories(rows,states,districts,cities,now=Date.now()){
  return out;
 }
 /* Фільтр типів (спільний для карти та стрічки). Групи: усі БпЛА, усі ракети. */
-const THREAT_GROUPS={uav_all:['drone','jet_uav','molniya','fpv','recon','lancet'],missile_all:['missile','cruise','ballistic','banderol']};
+const THREAT_GROUPS={uav_all:['drone','jet_uav','molniya','fpv','recon','lancet'],missile_all:['missile','cruise','ballistic','banderol'],aviation_all:['tac_avia','mig31','strat_avia']};
 function threatFilterMatch(types,f){
  if(!f||f==='all')return true;
  const list=(Array.isArray(types)?types:[types]).filter(t=>t&&t!=='mixed');
