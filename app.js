@@ -11,9 +11,7 @@ for(const [r] of regions){const o=document.createElement('option');o.value=r;o.t
 let states={}, updated=0, failed=false, busy=false, lastError='';
 const map=window.L?L.map('map',{minZoom:4,maxZoom:12,preferCanvas:false}).fitBounds([[44.3,22],[52.5,40.3]]):null;
 if(map){L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:12,attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}).addTo(map);
- // Підписи населених пунктів окремим шаром ПОВЕРХ заливки тривог (інакше під червоним їх погано видно)
- map.createPane('labels');map.getPane('labels').style.zIndex=428;map.getPane('labels').classList.add('leaflet-labels-pane');
- L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager_only_labels/{z}/{x}/{y}{r}.png',{pane:'labels',maxZoom:12,subdomains:'abcd',attribution:'© <a href="https://carto.com/attributions">CARTO</a>'}).addTo(map);if(window.ResizeObserver)new ResizeObserver(()=>map.invalidateSize()).observe($('map'));else window.addEventListener('resize',()=>map.invalidateSize());}else $('map').textContent='Карта недоступна';
+if(window.ResizeObserver)new ResizeObserver(()=>map.invalidateSize()).observe($('map'));else window.addEventListener('resize',()=>map.invalidateSize());}else $('map').textContent='Карта недоступна';
 // color — колір зон і статусів; mapColor — колір цілей/траєкторій; short — підпис на карті
 const TYPES = {
  mixed:{label:'Кілька типів загроз',icon:'mixed',theme:'red',color:'#ff4545',anim:'alert',short:'МІКС'},
