@@ -35,7 +35,16 @@ const IMPACT_ZONES = {
 };
 
 /** {coreKm, outerKm} для цілі або null, якщо зону малювати не варто. */
+const TRAJ_RU_COLOR = '#60a5fa';
+// над Росією летять українські засоби — власні назви замість «Шахед»
+const TRAJ_RU_NAMES = {
+  drone: { label: 'БпЛА над Росією', short: 'БПЛА' },
+  jet_uav: { label: 'Реактивний БпЛА над Росією', short: 'РЕАКТ' },
+  missile: { label: 'Ракета над Росією', short: 'РАКЕТА' },
+};
+
 function impactZone(item) {
+  if (item && item.ru) return null;          // над Росією зони ураження не малюємо
   const z = IMPACT_ZONES[item.type];
   const t = item.target;
   if (!z || !t || t.role !== 'target' || t.scope === 'region') return null;
@@ -50,7 +59,7 @@ function trajPoint(p, role) {
   if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) return null;
   const label = String(p.label ?? '').trim() || '—';
   const out = { lat, lon, label, role: role || p.role || 'waypoint' };
-  if (p.scope === 'region') out.scope = 'region';
+  if (p.scope === 'region' || p.scope === 'bearing') out.scope = p.scope;
   const area = Number(p.area_km);
   if (Number.isFinite(area) && area > 0) out.area_km = Math.min(area, 30);
   return out;
@@ -90,6 +99,7 @@ function normalizeTrajectory(raw, validType = t => t || 'general') {
     count: Number.isFinite(raw.count) && raw.count > 1 ? Math.min(raw.count, 99) : null,
     model: typeof raw.model === 'string' ? raw.model.slice(0, 16) : null,
     inferred: raw.inferred === true,
+    ru: raw.country === 'RU',
     speed_kmh: Number.isFinite(Number(raw.speed_kmh)) && Number(raw.speed_kmh) > 0 ? Math.round(Number(raw.speed_kmh)) : null,
     speed_measured: raw.speed_measured === true,
     sources: Array.isArray(raw.sources) ? raw.sources.filter(x => typeof x === 'string').slice(0, 6) : [],
@@ -253,8 +263,10 @@ class TrajectoryLayer {
     compact();
   }
 
-  style(type) {
+  style(type, it = null) {
     const v = this.types[type] || this.types.general;
+    // цілі над Росією (шар «Росія») — свій синій колір, щоб не плутати із загрозами для України
+    if (it && it.ru) return { ...v, ...(TRAJ_RU_NAMES[type] || TRAJ_RU_NAMES.drone), color: TRAJ_RU_COLOR };
     return { ...v, color: v.mapColor || v.color };
   }
 
@@ -300,9 +312,9 @@ class TrajectoryLayer {
   }
 
   targetMarker(it, pos, heading, offset, opacity, now) {
-    const v = this.style(it.type);
+    const v = this.style(it.type, it);
     const wrap = document.createElement('span');
-    wrap.className = 'target-badge anim-' + it.type + (pos.role === 'target' ? ' is-course-only' : '')
+    wrap.className = 'target-badge anim-' + it.type + (it.ru ? ' is-ru' : '') + (pos.role === 'target' ? ' is-course-only' : '')
       + (Number.isFinite(it.at_ms) && now - it.at_ms < 5 * 60000 ? ' is-fresh' : '');
     wrap.style.setProperty('--marker-color', v.color);
     wrap.style.opacity = opacity.toFixed(2);
@@ -377,7 +389,8 @@ class TrajectoryLayer {
         z ? ['zone', `ураження ≈${z.coreKm.toFixed(1)} км · відхилення до ${z.outerKm.toFixed(0)} км`] : null,
         ['radio', 'оновлено ' + trajAgeText(it.at_ms, now)],
       ],
-      note: avia && it.inferred ? 'Позиція літака орієнтовна: за напрямком пусків' : '',
+      note: avia && it.inferred ? 'Позиція літака орієнтовна: за напрямком пусків'
+        : it.ru ? 'Дані російських моніторингових каналів — не перевірені' : '',
       quote: it.snippet ? '«' + it.snippet + '»' : ''
     }), { ...GLASS, offset: [offset[0], offset[1] - 20] });
     return m;
@@ -396,7 +409,7 @@ class TrajectoryLayer {
       groups.set(key, g);
     }
     for (const { it, z, fresh } of groups.values()) {
-      const v = this.style(it.type);
+      const v = this.style(it.type, it);
       const op = trajAgeOpacity(fresh, now);
       const c = [it.target.lat, it.target.lon];
       const base = { pane: 'impactZones', renderer: this.zoneRenderer, interactive: false, color: v.color, fillColor: v.color };
@@ -423,7 +436,7 @@ class TrajectoryLayer {
   }
 
   addMover(it, from, to, heading) {
-    const v = this.style(it.type);
+    const v = this.style(it.type, it);
     const box = document.createElement('span');
     box.className = 'traj-mover';
     box.style.setProperty('--marker-color', v.color);
@@ -505,7 +518,7 @@ class TrajectoryLayer {
     if (this.showZones) this.drawZones(items, now);
 
     placed.forEach(({ it, pos }, i) => {
-      const v = this.style(it.type);
+      const v = this.style(it.type, it);
       const opacity = trajAgeOpacity(it.at_ms, now);
       const line = { pane: 'trajectoryLines', renderer: this.renderer, color: v.color, interactive: false, lineCap: 'round', lineJoin: 'round' };
 

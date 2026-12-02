@@ -48,6 +48,7 @@ function impactClean(raw, validType) {
     snippet: str(raw.snippet, 160),
     // перехоплення конкретної цілі каналу («мінус», «збили»): ціль і куди вона летіла
     intercept: raw.intercept === true,
+    ru: raw.country === 'RU',
     toward: raw.toward && Number.isFinite(Number(raw.toward.lat)) && Number.isFinite(Number(raw.toward.lon))
       ? { lat: Number(raw.toward.lat), lon: Number(raw.toward.lon), label: str(raw.toward.label, 60) } : null,
     count: Number.isFinite(Number(raw.count)) ? Math.max(1, Math.min(50, Number(raw.count))) : 1,
@@ -97,17 +98,18 @@ class ImpactLayer {
     g.innerHTML = it.kind === 'pvo' ? IMPACT_SVG.pvo : IMPACT_SVG.burst;
     const note = it.precision === 'channel' ? 'Місце не названо — показано місто каналу'
       : it.precision === 'region' ? 'Названо лише область — точне місце невідоме' : '';
-    const cause = it.cause ? ((this.types[it.cause] || {}).label || it.cause) : '';
+    const cause = it.ru ? (it.cause === 'missile' ? 'ракетний удар' : 'атака БпЛА')
+      : it.cause ? ((this.types[it.cause] || {}).label || it.cause) : '';
     return glassTip({
       color: it.intercept ? '#22c55e' : k.color, glyph: g,
       title: it.intercept ? 'Ціль збито (ППО)' : k.label, sub: it.label,
       rows: [
         it.intercept ? ['target', (it.count > 1 ? it.count + '× ' : '') + (cause || 'ціль') + (it.toward ? ' · летіла на ' + it.toward.label : '')]
-          : it.cause ? ['info', 'ймовірно від: ' + cause] : null,
+          : cause ? ['info', 'ймовірно від: ' + cause] : null,
         [['clock', 'перше о ' + trajClock(it.at_ms)], ['timer', this.ageText(it.updated_ms, now)]],
         ['radio', `${it.reports} повідомл.` + (it.sources.length ? ' · ' + it.sources.slice(0, 3).map(s => '@' + s).join(' ') : '')],
       ],
-      note, quote: it.snippet ? '«' + it.snippet + '»' : ''
+      note: note || (it.ru ? 'Над Росією · за повідомленнями каналів' : ''), quote: it.snippet ? '«' + it.snippet + '»' : ''
     });
   }
 
@@ -117,7 +119,7 @@ class ImpactLayer {
     const opacity = Math.max(0.35, 1 - 0.65 * Math.min(1, age / IMPACT_TTL_MS));
     const big = it.kind === 'hit' ? 46 : it.kind === 'blast' ? 40 : 34;
     const wrap = document.createElement('span');
-    wrap.className = `impact impact-${it.kind}` + (it.intercept ? ' is-intercept' : '') + (age < 3 * 60000 ? ' is-new' : age < 12 * 60000 ? ' is-recent' : ' is-old')
+    wrap.className = `impact impact-${it.kind}` + (it.intercept ? ' is-intercept' : '') + (it.ru ? ' is-ru' : '') + (age < 3 * 60000 ? ' is-new' : age < 12 * 60000 ? ' is-recent' : ' is-old')
       + (it.precision !== 'place' ? ' is-vague' : '');
     wrap.style.setProperty('--impact-color', k.color);
     wrap.style.setProperty('--impact-size', big + 'px');

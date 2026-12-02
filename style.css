@@ -748,3 +748,26 @@ body{padding-bottom:calc(var(--sheet-peek) + var(--sheet-bottom) + 24px)}
  background:rgba(11,16,25,.85);border:1.5px solid var(--kill-color);color:var(--kill-color);opacity:.9;z-index:3}
 .impact-kill .air-icon,.impact-kill svg{width:15px;height:15px;display:block}
 .impact-kill::after{content:"";position:absolute;left:-2px;right:-2px;top:50%;height:2.5px;margin-top:-1px;background:#ef4444;border-radius:2px;transform:rotate(-38deg);box-shadow:0 0 0 1px rgba(11,16,25,.8)}
+
+/* ===== v34: шар «Росія» ===== */
+.ru-toggle{display:inline-flex;align-items:center;gap:7px;padding:7px 11px;border-radius:12px;cursor:pointer;
+ font:650 12.5px/1 system-ui,-apple-system,sans-serif;color:#e8eef7;border:1px solid rgba(255,255,255,.16);
+ background:linear-gradient(140deg,rgba(255,255,255,.12),rgba(255,255,255,.03)),rgba(15,23,38,.55);
+ -webkit-backdrop-filter:blur(12px) saturate(160%);backdrop-filter:blur(12px) saturate(160%);box-shadow:0 6px 18px rgba(0,0,0,.35)}
+.ru-toggle:hover{border-color:rgba(255,255,255,.3)}
+.ru-toggle.is-on{border-color:#60a5fa;box-shadow:0 0 0 1px #60a5fa,0 6px 18px rgba(0,0,0,.35);color:#fff}
+.ru-flag{width:16px;height:11px;border-radius:2px;background:linear-gradient(#fff 0 33%,#1d4ed8 33% 66%,#dc2626 66%);opacity:.9;box-shadow:0 0 0 1px rgba(0,0,0,.35)}
+.ru-badge:empty{display:none}
+.ru-badge{min-width:17px;padding:2px 5px;border-radius:9px;background:#ffc928;color:#111;font-size:11px;text-align:center}
+.ru-badge.is-red{background:#ff3b3b;color:#fff}
+.ru-area.is-active{animation:ru-breathe 3.2s ease-in-out infinite}
+@keyframes ru-breathe{50%{fill-opacity:.12}}
+.no-zone-pulse .ru-area,.ru-area{transition:fill-opacity .3s}
+.no-zone-pulse .ru-area.is-active{animation:none}
+@media(prefers-reduced-motion:reduce){.ru-area.is-active{animation:none}}
+.ru-airport-wrap{background:none;border:0}
+.ru-airport{display:grid;place-items:center;width:22px;height:22px;border-radius:50%;background:rgba(11,16,25,.85);color:#e2e8f0;box-shadow:0 0 0 2px rgba(239,68,68,.5)}
+.ru-airport svg{width:18px;height:18px}
+.target-badge.is-ru{--marker-color:#60a5fa!important}
+.target-badge.is-ru .target-tag{background:#1e3a8a;color:#dbeafe}
+.impact.is-ru .impact-label{border-color:rgba(96,165,250,.5)}

@@ -94,10 +94,31 @@ function newThreatSounds(){
 }
 const impactLayer=map&&typeof ImpactLayer==='function'?new ImpactLayer(map,{types:TYPES}):null;
 let impacts=[];
-function renderImpacts(offline=stale()){if(impactLayer)impactLayer.update(impacts,{filter:mapFilter(),offline,validType,targets:trajectories});}
+/* Шар «Росія» (ru-layer.js): регіони РФ, закриті аеропорти; цілі й вибухи — у спільних шарах. */
+const ruLayer=map&&typeof RussiaLayer==='function'?new RussiaLayer(map,TYPES,{onChange:()=>{renderTrajectories();renderImpacts();ruButton();}}):null;
+const allTrajectories=()=>ruLayer?trajectories.concat(ruLayer.trajectories()):trajectories;
+function renderImpacts(offline=stale()){if(impactLayer)impactLayer.update(ruLayer?impacts.concat(ruLayer.impacts()):impacts,{filter:mapFilter(),offline,validType,targets:allTrajectories()});}
+function ruButton(){
+ const b=$('ru-toggle');if(!b||!ruLayer)return;const on=ruLayer.enabled,s=ruLayer.summary();
+ b.setAttribute('aria-pressed',String(on));b.classList.toggle('is-on',on);
+ const n=s?s.regions:0,badge=b.querySelector('.ru-badge');
+ badge.textContent=s&&n?String(n):'';badge.classList.toggle('is-red',Boolean(s&&s.red));
+ b.title=s?`Небо над Росією: регіонів з небезпекою — ${n}${s.red?` (ракетна — ${s.red})`:''}, цілей — ${s.targets}, подій — ${s.impacts}, закритих аеропортів — ${s.airports}`:'Небо над Росією';
+}
+if(map&&ruLayer){
+ const ctl=L.control({position:'topright'});
+ ctl.onAdd=()=>{const b=L.DomUtil.create('button','ru-toggle');b.id='ru-toggle';b.type='button';b.setAttribute('aria-pressed','false');
+  b.innerHTML='<span class="ru-flag" aria-hidden="true"></span><span>Росія</span><span class="ru-badge"></span>';
+  L.DomEvent.disableClickPropagation(b);
+  b.onclick=()=>{const on=!ruLayer.enabled;try{window.localStorage?.setItem('am-ru',on?'1':'0')}catch{}ruLayer.setEnabled(on);};
+  return b;};
+ ctl.addTo(map);
+ let saved=false;try{saved=window.localStorage?.getItem('am-ru')==='1'}catch{}
+ if(saved)ruLayer.setEnabled(true,{fly:false});
+}
 function renderTrajectories(offline=stale()){
  const filter=mapFilter();
- const stats=trajectoryLayer?trajectoryLayer.update(trajectories,{filter,offline}):{targets:0,launches:0};
+ const stats=trajectoryLayer?trajectoryLayer.update(allTrajectories(),{filter,offline}):{targets:0,launches:0};
  $('trajectory-count').textContent=offline?'OFFLINE':!backendTracks?'бекенд без парсера каналів':`Цілей: ${stats.targets} · Запусків: ${stats.launches}`;
 }
 function mapFilter(){return $('trajectory-filter')?.value||'all'}
@@ -346,6 +367,7 @@ async function refresh(){
   areaAdvisories=cleanAreaAdvisories(data.area_advisories,next,nextDistricts,nextCities);
   trajectories=Array.isArray(data.trajectories)?data.trajectories:[];
   impacts=Array.isArray(data.impacts)?data.impacts:[];
+  ruLayer?.update(data.ru);ruButton();
   states=next;districts=nextDistricts;cities=nextCities;events=nextEvents;updated=data.updated_at_ms;failed=false;lastError='';
   const currentArea=selectedState(false);
   const sounds=warningSoundChanges(previousArea,currentArea,previousPublic,publicAdvisories);
