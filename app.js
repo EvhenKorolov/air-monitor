@@ -94,6 +94,13 @@ function newThreatSounds(){
 }
 const impactLayer=map&&typeof ImpactLayer==='function'?new ImpactLayer(map,{types:TYPES}):null;
 let impacts=[];
+/* Межа тимчасово окупованих територій (frontline.js, дані DeepStateMap через бота) */
+const frontlineLayer=map&&typeof FrontlineLayer==='function'?new FrontlineLayer(map,API_URL.replace(/\/alerts\/?$/,'/frontline'),{onStatus:t=>{const el=$('frontline-status');if(el&&t)el.textContent=t;}}):null;
+if(frontlineLayer){
+ const box=$('frontline-toggle');let on=true;try{on=window.localStorage?.getItem('am-frontline')!=='0'}catch{}
+ if(box){box.checked=on;box.onchange=()=>{try{window.localStorage?.setItem('am-frontline',box.checked?'1':'0')}catch{}frontlineLayer.setVisible(box.checked);};}
+ frontlineLayer.setVisible(on);frontlineLayer.load();
+}
 /* Мости й греблі через Дніпро (bridges.js): перекриття руху */
 const bridgeLayer=map&&typeof BridgeLayer==='function'?new BridgeLayer(map):null;
 /* Шар «Росія» (ru-layer.js): регіони РФ, закриті аеропорти; цілі й вибухи — у спільних шарах. */
