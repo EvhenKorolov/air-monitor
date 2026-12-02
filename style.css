@@ -738,3 +738,13 @@ body{padding-bottom:calc(var(--sheet-peek) + var(--sheet-bottom) + 24px)}
 .target-badge.anim-tac_avia,.target-badge.anim-mig31,.target-badge.anim-strat_avia{border-width:2px;box-shadow:0 0 0 3px rgba(11,16,25,.75),0 0 14px color-mix(in srgb,var(--marker-color) 55%,transparent)}
 .target-badge.is-inferred{border-style:dashed}
 .target-badge.is-inferred .target-tag::after{content:" ?";opacity:.8}
+
+/* ===== v33: перехоплення ППО («мінус», «збили») ===== */
+.impact.is-intercept{--impact-color:#22c55e}
+.impact.is-intercept .impact-wave{border-color:#22c55e}
+.impact.is-intercept .impact-glow{background:radial-gradient(circle,rgba(34,197,94,.45),transparent 70%)}
+.impact.is-intercept .impact-label b{color:#4ade80}
+.impact-kill{position:absolute;left:50%;top:50%;width:22px;height:22px;margin:-26px 0 0 8px;display:grid;place-items:center;border-radius:50%;
+ background:rgba(11,16,25,.85);border:1.5px solid var(--kill-color);color:var(--kill-color);opacity:.9;z-index:3}
+.impact-kill .air-icon,.impact-kill svg{width:15px;height:15px;display:block}
+.impact-kill::after{content:"";position:absolute;left:-2px;right:-2px;top:50%;height:2.5px;margin-top:-1px;background:#ef4444;border-radius:2px;transform:rotate(-38deg);box-shadow:0 0 0 1px rgba(11,16,25,.8)}

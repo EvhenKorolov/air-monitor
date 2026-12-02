@@ -88,12 +88,12 @@ class CivilBoundaryMap{
   layer.setStyle({color:outline?'#95a7b8':L_.color,fillColor:L_.color,weight:selected?2.2:district?0.8:1.4,
    opacity:outline?.35:dim?.3:quiet?.35:.85,
    fillOpacity:outline?0:dim?.05:active?(lv==='red'?.42:.34):state.status==='ended'?.16:quiet?.05:.08,
-   dashArray:(lv==='unknown'&&!outline)||dim?'3 3':null});
+   dashArray:(lv==='unknown'&&!outline)||dim?'3 3':state.scope==='monitor'&&!outline?'7 5':null});
   const el=layer.getElement();if(el){el.classList.toggle('civil-zone-active',active);el.classList.toggle('civil-zone-ballistic',active&&lv==='red');el.style.setProperty('--zone-color',L_.color);}
   // Підказка лише там, де оголошено тривогу — щоб не перевантажувати карту
   if(state.status==='active'&&!dim){
    const reason=(this.types[state.threat_type]||this.types.general).label;
-   const text=document.createElement('span');text.textContent=label+' · '+L_.label+' · '+reason+(outline?' (статус області)':'');
+   const text=document.createElement('span');text.textContent=label+' · '+L_.label+' · '+reason+(state.scope==='monitor'?' · за даними моніторингу (офіційної тривоги немає)':'')+(outline?' (статус області)':'');
    if(layer.getTooltip())layer.setTooltipContent(text);else layer.bindTooltip(text,{sticky:true});
   }else if(layer.getTooltip()){layer.closeTooltip();layer.unbindTooltip();}
  }

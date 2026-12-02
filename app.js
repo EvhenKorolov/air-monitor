@@ -119,8 +119,23 @@ function areaCounts(region,city){
   const type=validType(t.threat_type);out[type]=(out[type]||0)+(Number.isFinite(t.count)&&t.count>0?t.count:1);}
  return out;
 }
+/* Область без оголошеної тривоги, але з цілями з моніторингових каналів (шахеди, ракети, КАБи)
+   не повинна бути зеленою: будуємо «тривогу за даними моніторингу». */
+const MONITOR_LEVEL_TYPES=[...LEVEL_RED_TYPES,...LEVEL_DRONE_TYPES];
+function monitorState(key){
+ const c=regionCounts[key];if(!c)return null;
+ const kinds=MONITOR_LEVEL_TYPES.filter(t=>c[t]>0);if(!kinds.length)return null;
+ return {status:'active',scope:'monitor',threat_types:kinds,threat_type:kinds.length>1?'mixed':kinds[0],level:null,started_at_ms:null,ended_at_ms:null};
+}
+/** Стан для карти/панелі: офіційний статус, а якщо тривоги немає — дані моніторингу. */
+function effectiveState(state,key){
+ if(stale()||(state&&state.status==='active'))return state;
+ return monitorState(key)||state;
+}
+function mapStates(){const out={...states};for(const k of Object.keys(regionCounts)){const m=effectiveState(states[k],k);if(m)out[k]=m;}return out;}
 function levelOf(state,key,isDistrict){
  const offline=stale();
+ if(!offline&&!isDistrict&&key&&state&&state.status!=='active'){const m=monitorState(key);if(m)return alertLevel(m,regionCounts[key],false);}
  if(!offline&&state&&state.status==='unknown')return 'green';   // онлайн і тривоги немає
  return alertLevel(state,isDistrict?null:regionCounts[key]||null,offline);
 }
@@ -183,12 +198,13 @@ function renderAreaReasons(offline){
  panel.hidden=!rows.length;
 }
 function render(){
- const offline=stale(),district=selectedDistrict(),city=selectedCity(),a=selectedState(offline),v=view(a),s=a.status,region=offline?{status:'unknown'}:get(selected());
+ const offline=stale(),district=selectedDistrict(),city=selectedCity();let a=selectedState(offline),v=view(a),s=a.status;const region=offline?{status:'unknown'}:get(selected());
  computeRegionCounts(offline);
+ if(!offline&&!district&&!city&&a.status!=='active'){const m=monitorState(selected());if(m){a=m;v=view(a);s='active';}}
  const counts=areaCounts(selected(),city);
  const lvKey=city?alertLevel(a,counts,offline):levelOf(a,district||selected(),Boolean(district)),lv=ALERT_LEVELS[lvKey];
  $('widget').className='theme-'+lv.theme;
- $('status-text').textContent=s==='active'?(!district&&a.scope==='district'?'Тривога в частині області':'Повітряна тривога')+' · '+lv.label:s==='ended'?'Відбій тривоги':offline?'Немає актуальних даних':'Тривоги немає';
+ $('status-text').textContent=s==='active'?(a.scope==='monitor'?'Загроза за даними моніторингу':!district&&a.scope==='district'?'Тривога в частині області':'Повітряна тривога')+' · '+lv.label:s==='ended'?'Відбій тривоги':offline?'Немає актуальних даних':'Тривоги немає';
  $('status-badge').textContent=s==='active'?(lvKey==='red'?'ЧЕРВОНИЙ':'ЖОВТИЙ'):s==='ended'?'ВІДБІЙ':offline?'НЕВІДОМО':'ЗЕЛЕНИЙ';
  renderAreaCounts(counts,offline,city?city:name(selected()));
  const activeIcons=s==='active'&&Array.isArray(a.threat_types)&&a.threat_types.length?a.threat_types:[kind(a)];
@@ -211,14 +227,14 @@ function render(){
  const reasonUnknown=s==='active'&&kind(a)==='general'&&!Object.keys(counts).length;
  const multiLabels=s==='active'&&Array.isArray(a.threat_types)&&a.threat_types.length>1?a.threat_types.map(t=>(TYPES[t]||TYPES.general).label).join(' + '):v.label;
  const previousReason=reasonUnknown&&a.last_reported_threat_type&&Number.isFinite(a.last_reported_threat_at_ms)?' · Раніше зазначено: '+(TYPES[a.last_reported_threat_type]||TYPES.general).label+' ('+dateText(a.last_reported_threat_at_ms)+', не підтверджено повторно)':'';
- $('threat-caption').textContent=(s==='active'?lv.hint+' · ':'')+multiLabels+(reasonUnknown?' · Причину не вказано':'')+(!city&&!district&&s==='active'&&a.scope==='district'?' · частина області':'')+previousReason+(city?' · статус міста або ширшої території':'')+(!city&&district&&s!=='unknown'&&a===region?' · за статусом області':'');
+ $('threat-caption').textContent=(s==='active'?lv.hint+' · ':'')+multiLabels+(reasonUnknown?' · Причину не вказано':'')+(!city&&!district&&s==='active'&&a.scope==='district'?' · частина області':'')+(a.scope==='monitor'?' · офіційної тривоги в даних немає, цілі виявлено моніторинговими каналами':'')+previousReason+(city?' · статус міста або ширшої території':'')+(!city&&district&&s!=='unknown'&&a===region?' · за статусом області':'');
  $('live-label').textContent=offline?'НЕАКТУАЛЬНО':s==='active'?'LIVE':'СТАТУС';$('mode').textContent=offline?'OFFLINE':'ONLINE';$('mode').dataset.online=String(!offline);
  $('updated').textContent=(updated?'Зв’язок перевірено: '+dateText(updated):'Немає даних')+(analyzerVersion?' · аналізатор '+analyzerVersion:'')+(updated&&!backendTracks?' · ⚠ бекенд застарілий: оновіть бота, щоб бачити цілі з каналів':'');
  $('active').textContent=offline?'—':Object.values(states).filter(a=>a.status==='active').length;
  $('known').textContent=offline?'—':Object.values(states).filter(a=>a.status!=='unknown').length;
  renderPublicAdvisories(offline);
  renderAreaReasons(offline);
- if(boundaryMap)boundaryMap.render({states,districts,offline,selected:selected(),selectedDistrict:district,filter:mapFilter(),levelOf});
+ if(boundaryMap)boundaryMap.render({states:offline?states:mapStates(),districts,offline,selected:selected(),selectedDistrict:district,filter:mapFilter(),levelOf});
  renderCities(offline);
  renderTrajectories(offline);
  renderImpacts(offline);
