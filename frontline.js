@@ -2,10 +2,13 @@
  * Червоне штрихування — окуповано; сіре — статус невідомий («сіра зона»).
  * Шар неінтерактивний, щоб не заважати вибору області кліком.
  */
+// Межа ТОТ — власний колір (пурпурний), щоб не плутати з червоною заливкою тривог:
+// темна «підкладка» + яскрава лінія поверх — видно і на світлій мапі, і на червоній/жовтій заливці.
 const FRONTLINE_STYLE = {
-  occupied: { color: '#ef4444', weight: 1.6, opacity: 0.85, fillColor: '#a52714', fillOpacity: 0.2 },
-  contested: { color: '#bcaaa4', weight: 1, opacity: 0.6, fillColor: '#bcaaa4', fillOpacity: 0.14, dashArray: '3 4' },
+  occupied: { color: '#d946ef', weight: 2.6, opacity: 0.95, fillColor: '#86198f', fillOpacity: 0.13 },
+  contested: { color: '#a8a29e', weight: 1.4, opacity: 0.85, fillColor: '#a8a29e', fillOpacity: 0.12, dashArray: '4 4' },
 };
+const FRONTLINE_CASING = { occupied: { color: '#1e0627', weight: 6, opacity: 0.55, fill: false } };
 
 class FrontlineLayer {
   constructor(map, url, opts = {}) {
@@ -59,8 +62,13 @@ class FrontlineLayer {
     this.group.clearLayers();
     if (!this.visible || !this.data) return;
     for (const f of this.data.features) {
-      const st = FRONTLINE_STYLE[f && f.properties && f.properties.status];
+      const status = f && f.properties && f.properties.status;
+      const st = FRONTLINE_STYLE[status];
       if (!st || !f.geometry) continue;
+      if (FRONTLINE_CASING[status]) {
+        L.geoJSON(f, { pane: 'frontline', renderer: this.renderer, interactive: false,
+          style: { ...FRONTLINE_CASING[status], className: 'frontline-casing' } }).addTo(this.group);
+      }
       L.geoJSON(f, {
         pane: 'frontline', renderer: this.renderer, interactive: false,
         style: { ...st, className: 'frontline-' + f.properties.status },
