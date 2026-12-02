@@ -14,7 +14,7 @@
  *   точки запуску      окремий маркер, однакові місця об'єднуються.
  */
 const TRAJ_FALLBACK_LABEL = 'Повітряний простір України';
-const TRAJ_TTL_MS = 20 * 60 * 1000;
+const TRAJ_TTL_MS = 50 * 60 * 1000;   // бекенд сам прибирає цілі за типом (Shahed — 45 хв); тут лише захист від застарілих даних
 const TRAJ_SAME_PLACE_DEG = 0.02;
 
 /*
@@ -457,10 +457,16 @@ class TrajectoryLayer {
       let heading = NaN;
       if (from && it.target) {
         heading = this.screenAngle(from, it.target);
-        L.polyline([[from.lat, from.lon], [it.target.lat, it.target.lon]],
+        // курс «на область» — лише короткий вектор (~40 км) у її бік, а не лінія до центру області
+        let to = it.target;
+        if (it.target.scope === 'region') {
+          const km = trajKm(from, it.target), k = km > 40 ? 40 / km : 1;
+          to = { ...it.target, lat: from.lat + (it.target.lat - from.lat) * k, lon: from.lon + (it.target.lon - from.lon) * k };
+        }
+        L.polyline([[from.lat, from.lon], [to.lat, to.lon]],
           { ...line, weight: 2.5, opacity: 0.9 * opacity, className: 'traj-course' }).addTo(this.group);
-        this.group.addLayer(this.arrowHead(it.target, heading, v.color, opacity));
-        if (opacity > 0.5) this.addMover(it, from, it.target, heading);
+        this.group.addLayer(this.arrowHead(to, heading, v.color, opacity));
+        if (opacity > 0.5) this.addMover(it, from, to, heading);
       } else if (it.launch && it.current) {
         heading = this.screenAngle(it.launch, it.current);
       }

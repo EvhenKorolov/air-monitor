@@ -20,5 +20,5 @@ const sites=groupLaunchSites([a,{...a,type:'missile',at_ms:5}]);
 assert.equal(sites.length,1);assert.equal(sites[0].count,2);assert.equal(sites[0].last_at,5);
 
 assert.ok(trajMatchesFilter(a,'all'));assert.ok(trajMatchesFilter(a,'drone'));assert.ok(!trajMatchesFilter(a,'kab'));
-assert.equal(trajAgeOpacity(1000,1000),1);assert.ok(trajAgeOpacity(0,20*60*1000)<0.4);
+assert.equal(trajAgeOpacity(1000,1000),1);assert.ok(trajAgeOpacity(0,50*60*1000)<0.4);
 console.log('trajectories ok');
