@@ -20,9 +20,11 @@ const ALERT_SOUND_PATTERNS=Object.freeze({
  mig31:{noise:{duration:.8,cutoff:700},wave:'sawtooth',gain:.06,notes:[[300,160,.5],[900,900,.08],[900,900,.08]]},
  strat_avia:{wave:'sawtooth',gain:.05,notes:[[95,105,.45],[95,105,.45]]},                    // гул турбогвинтів
  mixed:{wave:'sine',notes:[[500,750,.17],[850,550,.17],[500,900,.22]]},
- clear:{wave:'sine',notes:[[440,440,.16],[554,554,.16],[660,660,.28]]}
+ clear:{wave:'sine',notes:[[440,440,.16],[554,554,.16],[660,660,.28]]},
+ // «Загроза поруч» (≤ N км від вашої позиції): різка трійна сирена — відрізняється від усіх інших
+ proximity:{wave:'square',gain:.11,notes:[[1400,700,.28],[1400,700,.28],[1400,700,.28],[1800,1800,.12],[1800,1800,.12]]}
 });
-const SOUND_PRIORITY=['ballistic','mig31','cruise','missile','impact','tac_avia','strat_avia','jet_uav','banderol','kab','drone','molniya','fpv','lancet','recon','pvo','mixed','general','clear'];
+const SOUND_PRIORITY=['proximity','ballistic','mig31','cruise','missile','impact','tac_avia','strat_avia','jet_uav','banderol','kab','drone','molniya','fpv','lancet','recon','pvo','mixed','general','clear'];
 const SOUND_MAX_PER_BATCH=3;
 const SOUND_KEY='air-monitor.sound.enabled.v1';
 function soundTypes(state){

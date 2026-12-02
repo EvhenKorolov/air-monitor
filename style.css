@@ -382,9 +382,9 @@ html,body{min-height:100%;background:#0b1019}body{padding:calc(12px + var(--safe
 .map-info span{flex:1 1 180px}.map-info button{font-size:10px;padding:6px 8px;border-radius:8px;white-space:nowrap}.map-info button[hidden]{display:none}
 .mapwrap{display:flex;flex-direction:column}#map{flex:1 1 auto;min-height:340px}
 .leaflet-overlay-pane path,.leaflet-oblastAreas-pane path,.leaflet-districtAreas-pane path{transition:fill .25s,stroke .25s,fill-opacity .25s;stroke-linejoin:round}
-.civil-zone-active{animation:civil-zone-pulse 2.6s ease-in-out infinite;filter:drop-shadow(0 0 2px var(--zone-color,#ff4545))}
+.civil-zone-active{animation:civil-zone-pulse 3.2s ease-in-out infinite}
 .civil-zone-active.civil-zone-ballistic{animation-duration:2s}
-@keyframes civil-zone-pulse{0%,100%{fill-opacity:.36;stroke-opacity:.82}50%{fill-opacity:.62;stroke-opacity:1}}
+@keyframes civil-zone-pulse{0%,100%{fill-opacity:.14;stroke-opacity:.8}50%{fill-opacity:.26;stroke-opacity:1}}
 .no-zone-pulse .civil-zone-active{animation:none;filter:none}
 @media(prefers-reduced-motion:reduce){.civil-zone-active{animation:none!important;filter:none!important}}
 @media(min-width:800px){#map{height:auto;min-height:480px}}
@@ -847,3 +847,32 @@ body{padding-bottom:calc(var(--sheet-peek) + var(--sheet-bottom) + 24px)}
 .glass-popup .leaflet-popup-content{margin:0;width:auto!important}
 .glass-popup .leaflet-popup-tip{background:rgba(15,23,38,.82)}
 .glass-popup .leaflet-popup-close-button{color:#cbd5e1}
+
+/* v41: підписи міст поверх заливки тривог */
+.leaflet-labels-pane{pointer-events:none}
+.leaflet-labels-pane img{filter:contrast(1.15)}
+
+/* ===== v41: «Загроза поруч» ===== */
+.prox-controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:6px;font-size:12px;color:#cbd5e1}
+.prox-controls label{display:inline-flex;align-items:center;gap:6px;cursor:pointer}
+.prox-controls input{accent-color:#ef4444;margin:0}
+.prox-controls select{font:inherit;color:#e8eef7;background:rgba(15,23,38,.8);border:1px solid rgba(255,255,255,.2);border-radius:7px;padding:2px 6px}
+#map{position:relative}
+.proximity-banner{position:absolute;z-index:1100;left:50%;top:10px;transform:translateX(-50%);width:min(440px,calc(100% - 90px));
+ display:grid;gap:2px;padding:9px 13px;border-radius:14px;cursor:pointer;color:#fff;font:600 12px/1.35 system-ui,-apple-system,sans-serif;
+ background:linear-gradient(140deg,rgba(255,255,255,.14),rgba(255,255,255,.02)),rgba(185,28,28,.78);border:1px solid rgba(255,255,255,.35);
+ -webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);box-shadow:0 8px 26px rgba(0,0,0,.45),0 0 0 3px rgba(239,68,68,.35)}
+.proximity-banner[hidden]{display:none}
+.proximity-banner b{font-size:13.5px;letter-spacing:.2px}
+.proximity-banner small{opacity:.85;font-weight:500;font-size:10.5px}
+.proximity-banner.is-flash{animation:prox-flash .45s ease-in-out 6}
+@keyframes prox-flash{50%{background-color:rgba(239,68,68,.98);box-shadow:0 8px 26px rgba(0,0,0,.45),0 0 0 8px rgba(239,68,68,.25)}}
+.prox-circle.is-danger{animation:prox-ring 1.6s ease-in-out infinite}
+@keyframes prox-ring{50%{stroke-opacity:.35;fill-opacity:.18}}
+.no-zone-pulse .prox-circle.is-danger,.no-zone-pulse .proximity-banner.is-flash{animation:none}
+@media(prefers-reduced-motion:reduce){.prox-circle.is-danger,.proximity-banner.is-flash,.prox-badge{animation:none}}
+.prox-badge-wrap{background:none;border:0}
+.prox-badge{position:relative;display:grid;place-items:center;width:30px;height:30px;animation:prox-bounce 1s ease-in-out infinite}
+.prox-badge svg{width:30px;height:30px;filter:drop-shadow(0 2px 4px rgba(0,0,0,.6))}
+.prox-badge b{position:absolute;right:-6px;top:-4px;min-width:16px;height:16px;padding:0 4px;border-radius:8px;background:#fff;color:#b91c1c;font:800 10px/16px system-ui,sans-serif;text-align:center}
+@keyframes prox-bounce{50%{transform:translateY(-4px)}}

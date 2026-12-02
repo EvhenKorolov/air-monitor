@@ -10,7 +10,10 @@ const name=r=>r.startsWith('м.')||r==='АР Крим'?r:r+' область';
 for(const [r] of regions){const o=document.createElement('option');o.value=r;o.textContent=name(r);$('region').append(o)}$('region').value='Запорізька';
 let states={}, updated=0, failed=false, busy=false, lastError='';
 const map=window.L?L.map('map',{minZoom:4,maxZoom:12,preferCanvas:false}).fitBounds([[44.3,22],[52.5,40.3]]):null;
-if(map){L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:12,attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}).addTo(map);if(window.ResizeObserver)new ResizeObserver(()=>map.invalidateSize()).observe($('map'));else window.addEventListener('resize',()=>map.invalidateSize());}else $('map').textContent='Карта недоступна';
+if(map){L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:12,attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}).addTo(map);
+ // Підписи населених пунктів окремим шаром ПОВЕРХ заливки тривог (інакше під червоним їх погано видно)
+ map.createPane('labels');map.getPane('labels').style.zIndex=428;map.getPane('labels').classList.add('leaflet-labels-pane');
+ L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager_only_labels/{z}/{x}/{y}{r}.png',{pane:'labels',maxZoom:12,subdomains:'abcd',attribution:'© <a href="https://carto.com/attributions">CARTO</a>'}).addTo(map);if(window.ResizeObserver)new ResizeObserver(()=>map.invalidateSize()).observe($('map'));else window.addEventListener('resize',()=>map.invalidateSize());}else $('map').textContent='Карта недоступна';
 // color — колір зон і статусів; mapColor — колір цілей/траєкторій; short — підпис на карті
 const TYPES = {
  mixed:{label:'Кілька типів загроз',icon:'mixed',theme:'red',color:'#ff4545',anim:'alert',short:'МІКС'},
@@ -407,7 +410,7 @@ function applyData(data){
   areaAdvisories=cleanAreaAdvisories(data.area_advisories,next,nextDistricts,nextCities);
   trajectories=Array.isArray(data.trajectories)?data.trajectories:[];
   impacts=Array.isArray(data.impacts)?data.impacts:[];
-  ruLayer?.update(data.ru,{version:analyzerVersion});ruButton();bridgeLayer?.update(data.bridges);
+  ruLayer?.update(data.ru,{version:analyzerVersion});proximity?.update(trajectories,impacts);ruButton();bridgeLayer?.update(data.bridges);
   states=next;districts=nextDistricts;cities=nextCities;events=nextEvents;updated=data.updated_at_ms;failed=false;lastError='';
   const currentArea=selectedState(false);
   const sounds=warningSoundChanges(previousArea,currentArea,previousPublic,publicAdvisories);
@@ -442,6 +445,11 @@ selectArea(selected());
 let ownLocation=null;
 const boundaryMap=map?new CivilBoundaryMap(map,regions,TYPES,{onSelect:(r,d)=>{ownLocation?.manualSelection();selectArea(r,d);render()}}):null;
 if(boundaryMap)boundaryMap.load();else $('geometry-status').textContent='Карта недоступна';
+/* «Загроза поруч» (proximity.js): коло N км навколо геопозиції, що рухається разом з вами */
+const proximity=map&&typeof ProximityGuard==='function'?new ProximityGuard(map,{types:TYPES,sounds:alertSounds,tg,onFocus:c=>{
+ if(c.kind==='impact')map.flyTo([c.lat,c.lon],Math.max(map.getZoom(),11),{duration:.7});
+ else if(!trajectoryLayer?.focus(String(c.raw.id??c.raw.key??'')))map.flyTo([c.lat,c.lon],Math.max(map.getZoom(),11),{duration:.7});
+}}):null;
 if(map&&boundaryMap){ownLocation=new OwnLocation(map,boundaryMap,tg,{parents:BOUNDARY_PARENTS,label:name,onSelect:(r,d)=>{selectArea(r,d);render();}});ownLocation.start();}else{$('locate').disabled=true;$('location-status').textContent='Карта недоступна';}
 $('region').onchange=()=>{ownLocation?.manualSelection();selectArea(selected());render();};$('district-select').onchange=()=>{alertSounds.clearPending();ownLocation?.manualSelection();cityOptions();render();};$('city-select').onchange=()=>{alertSounds.clearPending();ownLocation?.manualSelection();render();};$('filter').onchange=()=>{rememberSelect('filter','am-feed-filter');renderFeed(stale());};
 (()=>{const box=$('boom-toggle');if(!box)return;try{box.checked=storage?.getItem('am-boom')!=='0'}catch{}
@@ -453,4 +461,4 @@ $('region').onchange=()=>{ownLocation?.manualSelection();selectArea(selected());
 restoreSelect('filter','am-feed-filter');restoreSelect('trajectory-filter','am-map-filter');
 $('trajectory-filter').onchange=()=>{rememberSelect('trajectory-filter','am-map-filter');render();};
 $('trajectory-reset').onclick=()=>{$('trajectory-filter').value='all';rememberSelect('trajectory-filter','am-map-filter');render();};
-$('refresh').onclick=refresh;refresh();setInterval(timer,1000);startPolling();startLive();liveBadge();setInterval(render,30000);
+$('refresh').onclick=refresh;refresh();setInterval(timer,1000);startPolling();startLive();liveBadge();setInterval(render,30000);setInterval(()=>proximity?.check(),30000);

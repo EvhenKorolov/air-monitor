@@ -2,6 +2,8 @@
 /* Administrative boundaries only. No target locations or paths. */
 const BOUNDARY_SOURCE = 'https://raw.githubusercontent.com/Astaryon/UA_geojson/main/';
 const UNKNOWN_ZONE = Object.freeze({status:'unknown'});
+// контур активної зони — темніший відтінок рівня: межі районів видно навіть на заливці
+const LEVEL_EDGE = Object.freeze({red:'#b91c1c',yellow:'#b7791f',green:'#15803d'});
 function boundaryNorm(value){return String(value).normalize('NFKC').toLowerCase().replace(/[’ʼ‘`]/g,"'").replace(/[‐‑–—]/g,'-').replace(/\s+/g,' ').trim();}
 function boundaryAliasIndex(regionKeys,parents,renames){
  const index=new Map();
@@ -85,9 +87,11 @@ class CivilBoundaryMap{
   const lv=this.data.levelOf?this.data.levelOf(state,key,district):(state.status==='active'?'red':state.status==='ended'?'green':'unknown');
   const L_=ALERT_LEVELS[lv]||ALERT_LEVELS.unknown,active=state.status==='active'&&!outline&&!dim;
   const quiet=lv==='green'&&state.status!=='ended';
-  layer.setStyle({color:outline?'#95a7b8':L_.color,fillColor:L_.color,weight:selected?2.2:district?0.8:1.4,
-   opacity:outline?.35:dim?.3:quiet?.35:.85,
-   fillOpacity:outline?0:dim?.05:active?(lv==='red'?.42:.34):state.status==='ended'?.16:quiet?.05:.08,
+  // v41: м'якша заливка (назви міст і межі районів лишаються читабельними), темніший контур для активних зон
+  const edge=active?(LEVEL_EDGE[lv]||L_.color):L_.color;
+  layer.setStyle({color:outline?'#95a7b8':edge,fillColor:L_.color,weight:selected?2.4:district?(active?1.1:0.8):1.5,
+   opacity:outline?.35:dim?.3:quiet?.35:.9,
+   fillOpacity:outline?0:dim?.04:active?(lv==='red'?.2:.16):state.status==='ended'?.09:quiet?.03:.06,
    dashArray:(lv==='unknown'&&!outline)||dim?'3 3':state.scope==='monitor'&&!outline?'7 5':null});
   const el=layer.getElement();if(el){el.classList.toggle('civil-zone-active',active);el.classList.toggle('civil-zone-ballistic',active&&lv==='red');el.style.setProperty('--zone-color',L_.color);}
   // Підказка лише там, де оголошено тривогу — щоб не перевантажувати карту

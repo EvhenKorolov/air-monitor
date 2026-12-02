@@ -54,14 +54,38 @@ const TRAJ_RU_MODELS = {
   neptune: { label: 'Крилата ракета «Нептун»', short: 'НЕПТУН', icon: 'ua_neptune' },
 };
 
-function impactZone(item) {
+function impactZone(item, now = Date.now()) {
   if (item && item.ru) return null;          // над Росією зони ураження не малюємо
   const z = IMPACT_ZONES[item.type];
   const t = item.target;
   if (!z || !t || t.role !== 'target' || t.scope === 'region') return null;
   const area = Number.isFinite(t.area_km) ? Math.min(Math.max(t.area_km, 0), 12) : 0;
   const coreKm = Math.max(z.core, area * 0.6 + z.core * 0.6);
-  return { coreKm, outerKm: coreKm + z.dev };
+  // Зона перераховується «на льоту» (кожну хвилину й з кожним повідомленням):
+  //  • далека ціль — оголошений напрямок ще може змінитися → відхилення ширше;
+  //    що ближче ціль до об'єкта, то вужче (для балістики/КАБ майже не залежить — короткий політ);
+  //  • давно не було оновлень — ширше (ціль могла змінити курс);
+  //  • підтвердили кілька каналів — трохи вужче.
+  let k = 1;
+  const c = item.current;
+  if (c && !['ballistic', 'kab'].includes(item.type)) {
+    const dist = trajDistanceKm(c, t);
+    k *= 0.75 + Math.min(1, dist / 120) * 0.6;            // 0,75 поруч з ціллю … 1,35 за 120+ км
+  }
+  const ageMin = Number.isFinite(item.at_ms) ? Math.max(0, (now - item.at_ms) / 60000) : 0;
+  k *= 1 + Math.min(1, ageMin / 20) * 0.4;                  // до +40 % за 20 хв без оновлень
+  if ((item.sources || []).length >= 2) k *= 0.85;
+  if (item.inferred) k *= 1.3;
+  k = Math.max(0.6, Math.min(2, k));
+  const dev = z.dev * k;
+  return { coreKm: coreKm * Math.min(1.25, Math.max(0.85, k)), outerKm: coreKm + dev, factor: k };
+}
+
+function trajDistanceKm(a, b) {
+  const R = 6371, rad = Math.PI / 180;
+  const dLat = (b.lat - a.lat) * rad, dLon = (b.lon - a.lon) * rad;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(dLon / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
 }
 
 function trajPoint(p, role) {
@@ -387,7 +411,7 @@ class TrajectoryLayer {
       ? (it.target.role === 'strike' ? 'Пуски по: ' + it.target.label
         : it.target.role === 'projected' ? 'Напрямок: ' + (it.direction || it.target.label) : 'Курс на ' + it.target.label)
       : '';
-    const z = impactZone(it);
+    const z = impactZone(it, now);
     const glyph = this.icon ? this.icon(v.icon, '') : null;
     m.bindTooltip(glassTip({
       color: v.color, glyph,
@@ -399,7 +423,8 @@ class TrajectoryLayer {
         it.launch && pos !== it.launch ? ['launch', 'Звідки: ' + it.launch.label] : null,
         [['clock', 'виявлено ' + trajClock(it.started_ms)], ['timer', trajDuration(now - it.started_ms)]],
         sp ? [['speed', `${sp.measured ? '' : '≈'}${sp.kmh} км/год`], ['target', sp.eta ? `до цілі ~${sp.eta} хв` : (sp.measured ? 'виміряна' : 'типова')]] : null,
-        z ? ['zone', `ураження ≈${z.coreKm.toFixed(1)} км · відхилення до ${z.outerKm.toFixed(0)} км`] : null,
+        z ? ['zone', `ураження ≈${z.coreKm.toFixed(1)} км · відхилення до ${z.outerKm.toFixed(0)} км` +
+          (z.factor > 1.08 ? ' (ширше: ціль далеко / давно без оновлень)' : z.factor < 0.92 ? ' (уточнено: ціль близько)' : '')] : null,
         ['radio', 'оновлено ' + trajAgeText(it.at_ms, now)],
       ],
       note: avia && it.inferred ? 'Позиція літака орієнтовна: за напрямком пусків'
@@ -413,7 +438,7 @@ class TrajectoryLayer {
   drawZones(items, now) {
     const groups = new Map();
     for (const it of items) {
-      const z = impactZone(it);
+      const z = impactZone(it, now);
       if (!z) continue;
       const key = it.type + '|' + it.target.lat.toFixed(2) + ',' + it.target.lon.toFixed(2);
       const g = groups.get(key) || { it, z, n: 0, fresh: -Infinity };

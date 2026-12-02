@@ -95,6 +95,7 @@ class OwnLocation{
   if(acc!==null){if(!this.circle)this.circle=L.circle(pos,{radius:acc,pane:'ownAccuracy',interactive:false,color:'#64aaff',weight:1,fillColor:'#439aff',fillOpacity:.10}).addTo(this.map);else this.circle.setLatLng(pos).setRadius(acc);}
   else if(this.circle){this.circle.remove();this.circle=null;}
   this.resolveArea();
+  this.map.fire?.('ownlocation',{lat,lon,accuracy:acc});
  }
  resolveArea(){
   const f=this.fix;if(!f)return;
@@ -123,7 +124,7 @@ class OwnLocation{
  resume(){if(this.native){if(this.native.isInited&&!(this.native.isAccessRequested&&!this.native.isAccessGranted))this.nativeRequest();}else this.browser();}
  error(text){this.busy(false);this.setStatus(text+(this.fix?' Остання відома позиція.':''));}
  denied(native){this.pause();this.enabled=false;this.token++;this.focusPending=false;this.removePosition();this.busy(false);this.settingsNeeded=native;this.stopButton.hidden=true;this.setStatus(native?'Доступ заборонено. Натисніть кнопку для налаштувань.':'Доступ заборонено. Дозвольте геолокацію в налаштуваннях браузера.');}
- removePosition(){if(this.marker)this.marker.remove();if(this.circle)this.circle.remove();this.marker=this.circle=this.fix=null;}
+ removePosition(){if(this.marker)this.marker.remove();if(this.circle)this.circle.remove();this.marker=this.circle=this.fix=null;this.map.fire?.('ownlocationlost');}
  stop(show=true){this.pause();this.enabled=false;this.token++;this.focusPending=false;this.settingsNeeded=false;this.native=null;this.removePosition();this.stopButton.hidden=true;this.busy(false);if(show)this.setStatus('Геолокацію вимкнено. Оберіть область вручну.');}
 }
 if(typeof module!=='undefined')module.exports={ringContains,geometryContains,localArea,validLocation,OwnLocation};
