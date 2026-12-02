@@ -796,3 +796,12 @@ body{padding-bottom:calc(var(--sheet-peek) + var(--sheet-bottom) + 24px)}
 .impact-power .impact-wave{border-color:#facc15}
 .impact-power .impact-glow{background:radial-gradient(circle,rgba(250,204,21,.35),transparent 70%)}
 .impact-power .impact-label b{color:#fde047}
+/* v37: рядок стану «Мордору», графіки відключень */
+.ru-status{max-width:min(420px,70vw);padding:7px 10px;border-radius:12px;font:600 11px/1.35 system-ui,-apple-system,sans-serif;color:#e8eef7;
+ border:1px solid rgba(255,255,255,.16);background:linear-gradient(140deg,rgba(255,255,255,.12),rgba(255,255,255,.03)),rgba(15,23,38,.6);
+ -webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);box-shadow:0 6px 18px rgba(0,0,0,.35)}
+.ru-status b{color:#fff}
+.ru-status.is-warn{border-color:rgba(245,158,11,.6);color:#fde68a}
+.impact-power_sched .impact-wave{border-color:#a3a3a3}
+.impact-power_sched .impact-glow{background:none}
+.impact-power_sched .impact-label b{color:#e5e5e5}

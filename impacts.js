@@ -9,8 +9,9 @@ const IMPACT_KINDS = {
   blast: { label: 'Вибухи', color: '#ff8a1f', short: 'ВИБУХИ' },
   pvo: { label: 'Працює ППО', color: '#38bdf8', short: 'ППО' },
   power: { label: 'Аварійне відключення світла', color: '#facc15', short: 'БЕЗ СВІТЛА' },
+  power_sched: { label: 'Графіки погодинних відключень', color: '#a3a3a3', short: 'ГПВ' },
 };
-const IMPACT_TTL_BY_KIND = { power: 6 * 3600 * 1000 };   // знеструмлення тримається годинами
+const IMPACT_TTL_BY_KIND = { power: 6 * 3600 * 1000, power_sched: 14 * 3600 * 1000 };   // знеструмлення тримається годинами
 const impactTtl = it => IMPACT_TTL_BY_KIND[it.kind] || IMPACT_TTL_MS;
 const IMPACT_TTL_MS = 45 * 60 * 1000;
 
@@ -20,6 +21,8 @@ const IMPACT_SVG = {
   // ППО: спалах у повітрі + сегмент «щита»
   // знеструмлення: блискавка в жовтому колі
   power: `<svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="16" fill="#111827" stroke="#facc15" stroke-width="2.5"/><path d="M22.5 6 11 22.5h7.5L16.5 34 29 16.5h-7.6Z" fill="#facc15" stroke="#78350f" stroke-width="1"/></svg>`,
+  // графіки: годинник + блискавка
+  power_sched: `<svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="15" fill="#111827" stroke="#a3a3a3" stroke-width="2.2"/><path d="M20 9.5V20l6 4" fill="none" stroke="#e5e5e5" stroke-width="2.2" stroke-linecap="round"/><path d="M29 18.5 23.5 27h3.7l-1.4 6.5 6.2-9h-3.8Z" fill="#facc15" stroke="#78350f" stroke-width=".8"/></svg>`,
   pvo: `<svg viewBox="0 0 40 40" aria-hidden="true"><path class="ib-outer" d="M20 4l2.6 7.3 6.9-3.6-2.4 7.4 7.7 1-6.8 4.1 5.3 5.6-7.6-.5.4 7.7-5.1-5.9-5.4 5.7.6-7.7-7.6.3 5.5-5.4-6.7-4.3 7.7-.8-2.2-7.5 6.8 3.8Z"/><circle class="ib-core" cx="20" cy="19.5" r="4"/><path class="ib-shield" d="M20 25.5c4.2 1.2 7.5 1.2 10-.2v3.6c0 3.4-4.2 6.4-10 8.1-5.8-1.7-10-4.7-10-8.1v-3.6c2.5 1.4 5.8 1.4 10 .2Z"/></svg>`,
 };
 
@@ -103,7 +106,7 @@ class ImpactLayer {
     g.innerHTML = (IMPACT_SVG[it.kind] || IMPACT_SVG.burst);
     const note = it.precision === 'channel' ? 'Місце не названо — показано місто каналу'
       : it.precision === 'region' ? 'Названо лише область — точне місце невідоме' : '';
-    const cause = it.kind === 'power' ? '' : it.ru ? (it.cause === 'missile' ? 'ракетний удар' : 'атака БпЛА')
+    const cause = it.kind === 'power' || it.kind === 'power_sched' ? '' : it.ru ? (it.cause === 'missile' ? 'ракетний удар' : 'атака БпЛА')
       : it.cause ? ((this.types[it.cause] || {}).label || it.cause) : '';
     return glassTip({
       color: it.intercept ? '#22c55e' : k.color, glyph: g,

@@ -29,6 +29,48 @@ class RussiaLayer {
     this.renderer = L.svg({ pane: 'ruAreas', padding: 0.3 });
     this.areas = L.layerGroup();
     this.marks = L.layerGroup();
+    this.meta = {};
+    this.hasData = false;
+    this.received = { total: 0, last: 0 };
+    this.channels = [];
+    this.geoError = '';
+    // рядок стану: видно, чи бот узагалі передає дані «Мордору»
+    this.status = L.control({ position: 'bottomleft' });
+    this.status.onAdd = () => {
+      const d = L.DomUtil.create('div', 'ru-status');
+      L.DomEvent.disableClickPropagation(d);
+      this.statusEl = d;
+      this.renderStatus();
+      return d;
+    };
+  }
+
+  renderStatus() {
+    const el = this.statusEl;
+    if (!el) return;
+    const s = this.summary();
+    let html, cls = '';
+    if (this.geoError) {
+      html = `⚠ Не вдалося завантажити межі регіонів РФ (${this.geoError}). Перевірте, що <b>ru-regions.geojson</b> викладено разом із сайтом.`;
+      cls = 'is-warn';
+    } else if (!this.hasData) {
+      html = '⚠ Бот не передає даних «Мордору»' + (this.meta.version ? ` (аналізатор ${this.meta.version})` : '') +
+        '. Оновіть і перезапустіть бота: потрібна версія 22.x або новіша й підписка на канали РФ.';
+      cls = 'is-warn';
+    } else if (!this.received.total) {
+      html = '⚠ Бот працює, але ще не отримав жодного повідомлення з каналів РФ' +
+        (this.channels.length ? ` (${this.channels.map(c => '@' + c).slice(0, 4).join(', ')}…)` : '') +
+        '. Перевірте в лозі бота рядки <b>[MORDOR]</b>: підписку на канали.';
+      cls = 'is-warn';
+    } else if (!s.regions && !s.targets && !s.impacts && !s.airports) {
+      html = `Мордор: зараз без активних тривог і подій · отримано повідомлень: ${this.received.total}` +
+        (this.received.last ? `, останнє ${trajAgeText(this.received.last, Date.now())}` : '');
+    } else {
+      html = `Мордор: небезпека в <b>${s.regions}</b> рег.` + (s.red ? ` (ракетна — <b>${s.red}</b>)` : '') +
+        ` · цілей <b>${s.targets}</b> · подій <b>${s.impacts}</b>` + (s.airports ? ` · аеропортів закрито <b>${s.airports}</b>` : '');
+    }
+    el.className = 'ru-status ' + cls;
+    el.innerHTML = html;
   }
 
   async load() {
@@ -45,13 +87,15 @@ class RussiaLayer {
   async setEnabled(on, { fly = true } = {}) {
     this.enabled = Boolean(on);
     if (this.enabled) {
-      try { await this.load(); } catch (e) { console.error('[RU LAYER]', e); }
+      try { await this.load(); this.geoError = ''; } catch (e) { this.geoError = String(e.message || e); console.error('[RU LAYER]', e); }
       this.areas.addTo(this.map);
       this.marks.addTo(this.map);
+      this.status.addTo(this.map);
       if (fly) this.map.flyToBounds(RU_VIEW, { duration: 0.8 });
     } else {
       this.areas.remove();
       this.marks.remove();
+      this.status.remove();
       if (fly) this.map.flyToBounds(UA_VIEW, { duration: 0.8 });
     }
     this.render();
@@ -59,8 +103,16 @@ class RussiaLayer {
   }
 
   /** Сирі дані API → безпечний вигляд. */
-  update(raw) {
+  update(raw, meta = {}) {
     const ok = raw && typeof raw === 'object';
+    this.hasData = Boolean(ok);
+    this.meta = meta || {};
+    const rec = ok && raw.received && typeof raw.received === 'object' ? Object.values(raw.received) : [];
+    this.received = {
+      total: rec.reduce((n, r) => n + (Number(r && r.count) || 0), 0),
+      last: rec.reduce((m, r) => Math.max(m, Number(r && r.last_ms) || 0), 0),
+    };
+    this.channels = ok && Array.isArray(raw.channels) ? raw.channels.filter(c => typeof c === 'string').slice(0, 12) : [];
     const regions = {};
     if (ok && raw.regions && typeof raw.regions === 'object') {
       for (const [name, r] of Object.entries(raw.regions)) {
@@ -83,6 +135,7 @@ class RussiaLayer {
       airports: list('airports').filter(a => a && Number.isFinite(Number(a.lat)) && Number.isFinite(Number(a.lon))),
     };
     this.render();
+    this.renderStatus();
   }
 
   /** Цілі/події шару для спільних TrajectoryLayer / ImpactLayer (порожньо, коли шар вимкнено). */

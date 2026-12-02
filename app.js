@@ -376,7 +376,7 @@ function applyData(data){
   areaAdvisories=cleanAreaAdvisories(data.area_advisories,next,nextDistricts,nextCities);
   trajectories=Array.isArray(data.trajectories)?data.trajectories:[];
   impacts=Array.isArray(data.impacts)?data.impacts:[];
-  ruLayer?.update(data.ru);ruButton();bridgeLayer?.update(data.bridges);
+  ruLayer?.update(data.ru,{version:analyzerVersion});ruButton();bridgeLayer?.update(data.bridges);
   states=next;districts=nextDistricts;cities=nextCities;events=nextEvents;updated=data.updated_at_ms;failed=false;lastError='';
   const currentArea=selectedState(false);
   const sounds=warningSoundChanges(previousArea,currentArea,previousPublic,publicAdvisories);
