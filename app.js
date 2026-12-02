@@ -94,6 +94,8 @@ function newThreatSounds(){
 }
 const impactLayer=map&&typeof ImpactLayer==='function'?new ImpactLayer(map,{types:TYPES}):null;
 let impacts=[];
+/* Мости й греблі через Дніпро (bridges.js): перекриття руху */
+const bridgeLayer=map&&typeof BridgeLayer==='function'?new BridgeLayer(map):null;
 /* Шар «Росія» (ru-layer.js): регіони РФ, закриті аеропорти; цілі й вибухи — у спільних шарах. */
 const ruLayer=map&&typeof RussiaLayer==='function'?new RussiaLayer(map,TYPES,{onChange:()=>{renderTrajectories();renderImpacts();ruButton();}}):null;
 const allTrajectories=()=>ruLayer?trajectories.concat(ruLayer.trajectories()):trajectories;
@@ -353,8 +355,15 @@ const regionNames=new Set(regions.map(([r])=>r));
 async function fetchAlerts(){const c=new AbortController(),timeout=setTimeout(()=>c.abort(),15000);try{const response=await fetch(API_URL,{cache:'no-store',signal:c.signal});if(!response.ok)throw Error('HTTP '+response.status);return await response.json()}finally{clearTimeout(timeout)}}
 async function refresh(){
  if(busy)return;busy=true;$('refresh').disabled=true;$('refresh').setAttribute('aria-busy','true');
- try{
-  const data=await fetchAlerts();if(!Number.isFinite(data.updated_at_ms)||!data.regions||typeof data.regions!=='object'||Array.isArray(data.regions))throw Error('Некоректний JSON API');
+ try{applyData(await fetchAlerts());}
+ catch(e){failData(e)}finally{busy=false;$('refresh').disabled=false;$('refresh').setAttribute('aria-busy','false');render()}
+}
+function failData(e){alertSounds.clearPending();failed=true;lastError=e.name==='AbortError'?'Час очікування API вичерпано':e instanceof TypeError?'Мережева помилка або CORS':String(e.message||e);console.error('[AIR MONITOR]',e)}
+/** Застосувати знімок API (з опитування або з живого потоку). */
+function applyData(data){
+  if(!data||typeof data!=='object')throw Error('Некоректний JSON API');
+  if(data._healthy===false)throw Error('HTTP 503');
+  if(!Number.isFinite(data.updated_at_ms)||!data.regions||typeof data.regions!=='object'||Array.isArray(data.regions))throw Error('Некоректний JSON API');
   if(!data.updated_at_ms||Date.now()-data.updated_at_ms>120000||data.updated_at_ms>Date.now()+60000)throw Error('Дані API застаріли або час пристрою відрізняється');
   const previousArea=selectedState(false),previousPublic=publicAdvisories.slice(),next={};for(const [r] of regions)next[r]=clean(data.regions[r]);
   const nextDistricts={};if(data.districts&&typeof data.districts==='object'&&!Array.isArray(data.districts))for(const [d,x] of Object.entries(data.districts))if(x&&regionNames.has(x.region))nextDistricts[d]={...clean(x),region:x.region};
@@ -367,7 +376,7 @@ async function refresh(){
   areaAdvisories=cleanAreaAdvisories(data.area_advisories,next,nextDistricts,nextCities);
   trajectories=Array.isArray(data.trajectories)?data.trajectories:[];
   impacts=Array.isArray(data.impacts)?data.impacts:[];
-  ruLayer?.update(data.ru);ruButton();
+  ruLayer?.update(data.ru);ruButton();bridgeLayer?.update(data.bridges);
   states=next;districts=nextDistricts;cities=nextCities;events=nextEvents;updated=data.updated_at_ms;failed=false;lastError='';
   const currentArea=selectedState(false);
   const sounds=warningSoundChanges(previousArea,currentArea,previousPublic,publicAdvisories);
@@ -376,7 +385,27 @@ async function refresh(){
   const allowed=[...soundTypes(currentArea),...publicAdvisories,...fresh];
   if(currentArea.status==='ended')allowed.push('clear');
   alertSounds.notify(sounds,allowed);
- }catch(e){alertSounds.clearPending();failed=true;lastError=e.name==='AbortError'?'Час очікування API вичерпано':e instanceof TypeError?'Мережева помилка або CORS':String(e.message||e);console.error('[AIR MONITOR]',e)}finally{busy=false;$('refresh').disabled=false;$('refresh').setAttribute('aria-busy','false');render()}
+}
+/* Живі оновлення: Server-Sent Events (/api/alerts/stream) — бот надсилає знімок одразу після
+   кожного нового повідомлення. Якщо потік недоступний — запасне опитування раз на 15 с. */
+const STREAM_URL=API_URL.replace(/\/+$/,'')+'/stream';
+let liveSource=null,liveOn=false,pollTimer=null,liveErrors=0;
+function startPolling(){if(!pollTimer)pollTimer=setInterval(refresh,15000);}
+function stopPolling(){if(pollTimer){clearInterval(pollTimer);pollTimer=null;}}
+function liveBadge(){const b=$('live-badge');if(b){b.classList.toggle('is-live',liveOn);b.textContent=liveOn?'НАЖИВО':'ОПИТУВАННЯ';b.title=liveOn?'Дані надходять одразу після повідомлень каналів':'Живий потік недоступний — оновлення кожні 15 с';}}
+function startLive(){
+ if(typeof EventSource!=='function'){startPolling();liveBadge();return;}
+ try{liveSource=new EventSource(STREAM_URL);}catch(e){startPolling();liveBadge();return;}
+ liveSource.addEventListener('snapshot',ev=>{
+  liveErrors=0;if(!liveOn){liveOn=true;stopPolling();liveBadge();}
+  try{applyData(JSON.parse(ev.data));}catch(e){failData(e)}
+  render();
+ });
+ liveSource.onerror=()=>{
+  liveErrors++;if(liveOn){liveOn=false;liveBadge();}startPolling();
+  // браузер перепідключається сам; після серії невдач — пауза хвилину й нова спроба
+  if(liveErrors>=5){liveSource.close();liveSource=null;setTimeout(()=>{liveErrors=0;startLive();},60000);}
+ };
 }
 selectArea(selected());
 let ownLocation=null;
@@ -393,4 +422,4 @@ $('region').onchange=()=>{ownLocation?.manualSelection();selectArea(selected());
 restoreSelect('filter','am-feed-filter');restoreSelect('trajectory-filter','am-map-filter');
 $('trajectory-filter').onchange=()=>{rememberSelect('trajectory-filter','am-map-filter');render();};
 $('trajectory-reset').onclick=()=>{$('trajectory-filter').value='all';rememberSelect('trajectory-filter','am-map-filter');render();};
-$('refresh').onclick=refresh;refresh();setInterval(timer,1000);setInterval(refresh,15000);setInterval(render,30000);
+$('refresh').onclick=refresh;refresh();setInterval(timer,1000);startPolling();startLive();liveBadge();setInterval(render,30000);

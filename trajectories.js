@@ -131,6 +131,7 @@ function groupLaunchSites(items) {
 
 /* ---- «Скляні» підказки: компактна картка з піктограмами замість суцільного тексту ---- */
 const TIP_ICONS = {
+  dot: '<circle cx="12" cy="12" r="3.6" fill="currentColor"/>',
   pin: '<path d="M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11Z"/><circle cx="12" cy="10" r="2.3"/>',
   target: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r="1" fill="currentColor"/>',
   launch: '<path d="M12 3c2.5 2 3.6 5 3.6 8.2V16H8.4v-4.8C8.4 8 9.5 5 12 3Z"/><path d="M9.5 19.5 12 22l2.5-2.5M8.4 13 6 16v2M15.6 13 18 16v2"/>',

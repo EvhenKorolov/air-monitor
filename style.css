@@ -771,3 +771,21 @@ body{padding-bottom:calc(var(--sheet-peek) + var(--sheet-bottom) + 24px)}
 .target-badge.is-ru{--marker-color:#60a5fa!important}
 .target-badge.is-ru .target-tag{background:#1e3a8a;color:#dbeafe}
 .impact.is-ru .impact-label{border-color:rgba(96,165,250,.5)}
+
+/* ===== v35: мости через Дніпро ===== */
+.bridge-wrap{background:none;border:0}
+.bridge-badge{position:relative;display:grid;place-items:center;width:28px;height:28px;border-radius:9px;color:#e2e8f0;
+ background:rgba(11,16,25,.88);border:2px solid var(--br-color);box-shadow:0 0 0 2px rgba(11,16,25,.6),0 0 12px color-mix(in srgb,var(--br-color) 55%,transparent)}
+.bridge-badge svg{width:21px;height:21px;overflow:visible}
+.bridge-badge.is-closed .br-bar{animation:br-blink 1.4s ease-in-out infinite}
+@keyframes br-blink{50%{opacity:.35}}
+.no-zone-pulse .bridge-badge .br-bar{animation:none}
+@media(prefers-reduced-motion:reduce){.bridge-badge .br-bar{animation:none}}
+.bridge-tag{position:absolute;top:calc(100% + 3px);left:50%;transform:translateX(-50%);padding:1px 5px;border-radius:6px;white-space:nowrap;
+ background:var(--br-color);color:#0b1019;font:800 8.5px/1.3 system-ui,sans-serif;letter-spacing:.3px;box-shadow:0 1px 4px #000a;pointer-events:none}
+.gt-bridge svg{width:22px;height:22px;display:block;color:#e2e8f0;overflow:visible}
+/* живий потік */
+.live-badge{margin-right:6px;font-size:10px;letter-spacing:.4px;opacity:.8}
+.live-badge.is-live{color:#22c55e;border-color:rgba(34,197,94,.5);opacity:1}
+.live-badge.is-live::before{content:"";display:inline-block;width:6px;height:6px;margin-right:5px;border-radius:50%;background:#22c55e;vertical-align:1px;animation:live-dot 1.6s ease-in-out infinite}
+@keyframes live-dot{50%{opacity:.25}}
