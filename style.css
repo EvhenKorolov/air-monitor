@@ -1228,3 +1228,29 @@ select option:checked{background:#2563eb;color:#fff}
 .af-chip.is-on{background:rgba(56,189,248,.22);border-color:rgba(56,189,248,.7);color:#e0f2fe}
 .af-chip.is-on::before{content:"✓ ";color:#7dd3fc}
 @media(max-width:520px){.af-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* ===== картка тривоги для повідомлень у чат (capture.js, &card=…): дизайн підказки цілі (glassTip), лише ширша ===== */
+body.is-card{background:radial-gradient(120% 80% at 20% 0%,color-mix(in srgb,var(--cc,#ff3b3b) 26%,#0b1220),#070b12 70%)}
+.is-card .cap-hud{display:none}
+.cc-card.leaflet-tooltip.glass-tip{position:absolute;left:14px;top:14px;margin:0;pointer-events:none;opacity:1}
+.cc-card .gt.cc-gt{width:540px;max-width:none;padding:13px 15px 12px;font-size:13px;line-height:1.38}
+.cc-card .gt-head{gap:11px;margin-bottom:9px}
+.cc-card .gt-head b{font-size:17px}
+.cc-card .gt-head small{font-size:12.5px;max-width:none;color:color-mix(in srgb,var(--gt-c) 75%,#e2e8f0);font-weight:650}
+.cc-card .gt-glyph{width:40px;height:40px}
+.cc-card .gt-glyph .air-icon,.cc-card .gt-glyph svg{width:25px;height:25px}
+.cc-card .gt-rows{gap:6px;padding-top:9px}
+.cc-card .gt-ic{width:15px;height:15px}
+.cc-card .gt-note{margin-top:9px;padding:6px 9px;font-size:12px;border-radius:9px}
+.cc-card .gt-quote{font-size:12px;-webkit-line-clamp:3}
+.cc-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:9px}
+.cc-chip{display:inline-flex;align-items:center;gap:5px;padding:3px 9px 3px 6px;border-radius:999px;font-size:11.5px;font-weight:800;letter-spacing:.03em;
+ color:var(--chip,#e5e7eb);background:color-mix(in srgb,var(--chip,#e5e7eb) 14%,rgba(10,14,22,.45));border:1px solid color-mix(in srgb,var(--chip,#e5e7eb) 55%,transparent)}
+.cc-chip b{font-size:13px;color:#fff}
+.cc-chip span{text-transform:uppercase}
+.cc-chip-glyph{width:17px;height:17px}
+.cc-chip.is-pvo{--chip:#4ade80;padding-left:9px}
+.cc-chip.is-boom{--chip:#fb923c;padding-left:9px}
+.cc-map{position:relative;height:340px;margin-top:10px;border-radius:12px;overflow:hidden;border:1px solid rgba(255,255,255,.14);box-shadow:inset 0 0 0 1px rgba(0,0,0,.35)}
+.is-card .cc-map .mapwrap{position:absolute!important;inset:0!important}
+.is-card #map{height:100%!important}

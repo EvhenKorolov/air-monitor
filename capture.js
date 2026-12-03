@@ -17,19 +17,30 @@
     return { name: name || 'Місце', lat: Number(la), lon: Number(lo), r: Number(r) || 5 };
   }).filter(p => Number.isFinite(p.lat) && Number.isFinite(p.lon));
   const state = { status: 'loading', error: null, frames: [], times: [] };
-  const api = window.amCapture = { get status() { return state.status; }, get error() { return state.error; }, count, show };
+  const api = window.amCapture = { get status() { return state.status; }, get error() { return state.error; }, count, show, cardSize: null };
   document.body.classList.add('is-capture');
+  // режим «картка тривоги» (&card=<base64url JSON>): карта вписана в картку з описом — для повідомлень у чат
+  let card = null;
+  try {
+    const raw = P.get('card');
+    if (raw) {
+      const b64 = raw.replace(/-/g, '+').replace(/_/g, '/');
+      const bytes = Uint8Array.from(atob(b64 + '==='.slice((b64.length + 3) % 4)), c => c.charCodeAt(0));
+      card = JSON.parse(new TextDecoder().decode(bytes));
+    }
+  } catch { card = null; }
+  if (card) buildCard(card);
 
   // ---- вигляд карти: квадрат ±km навколо центру ----
   const cLat = Number.isFinite(lat) ? lat : places.length ? places.reduce((a, p) => a + p.lat, 0) / places.length : 48.5;
   const cLon = Number.isFinite(lon) ? lon : places.length ? places.reduce((a, p) => a + p.lon, 0) / places.length : 31.2;
   const dLat = km / 111.0, dLon = km / (111.32 * Math.cos(cLat * Math.PI / 180));
   map.options.maxZoom = 14;
-  map.invalidateSize();
+  map.invalidateSize({ pan: false });
   map.fitBounds([[cLat - dLat, cLon - dLon], [cLat + dLat, cLon + dLon]], { animate: false, padding: [0, 0] });
 
   // ---- місця: зірки (як у «Мої місця») + коло радіуса сповіщень ----
-  if (placesPanel) {
+  if (placesPanel && !card) {
     placesPanel.places = places.map((p, i) => ({ id: 'c' + i, name: p.name, lat: p.lat, lon: p.lon }));
     placesPanel.draw();
   }
@@ -37,6 +48,65 @@
     L.circle([p.lat, p.lon], { radius: p.r * 1000, color: '#ffffff', weight: 2, opacity: .7, dashArray: '6 6', fill: false, interactive: false }).addTo(map);
     L.marker([p.lat, p.lon], { interactive: false, keyboard: false, zIndexOffset: 900,
       icon: L.divIcon({ className: 'cap-place-label', html: `<span>${p.name.replace(/[<>&]/g, '')}</span>`, iconSize: [0, 0], iconAnchor: [0, 26] }) }).addTo(map);
+  }
+
+  // ---- картка тривоги: той самий «скляний» дизайн, що й підказка цілі на карті (glassTip) ----
+  function buildCard(c) {
+    document.body.classList.add('is-card');
+    const LV = { red: ['#ff3b3b', 'червоний рівень'], yellow: ['#ffc928', 'жовтий рівень'], green: ['#35d878', ''] };
+    const [color, levelText] = LV[c.level] || LV.red;
+    const end = c.status === 'end';
+    document.body.style.setProperty('--cc', color);
+    const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+    const clock = ms => (typeof trajClock === 'function' ? trajClock(ms) : new Date(ms).toLocaleTimeString('uk-UA', { timeZone: 'Europe/Kyiv', hour: '2-digit', minute: '2-digit' }));
+    const dur = ms => (typeof trajDuration === 'function' ? trajDuration(ms) : String(Math.round(ms / 60000)) + ' хв');
+    let glyph;
+    const mainType = (c.counts && c.counts[0] && c.counts[0].type) || 'general';
+    if (!end && typeof iconNode === 'function') glyph = iconNode((TYPES[mainType] || TYPES.general).icon, '');
+    else {
+      glyph = document.createElement('span');
+      glyph.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4.5 6v5.5c0 4.6 3.1 8.2 7.5 9.5 4.4-1.3 7.5-4.9 7.5-9.5V6Z"/><path d="m8.5 12 2.5 2.5 4.5-5"/></svg>';
+      glyph = glyph.firstChild;
+    }
+    const rows = end ? [
+      [['clock', `${clock(c.started_ms)} – ${clock(c.ended_ms)}`], ['timer', 'тривалість ' + dur((c.ended_ms || Date.now()) - c.started_ms)]],
+    ] : [
+      [['clock', 'оголошено ' + clock(c.started_ms)], ['timer', dur(Date.now() - c.started_ms)]],
+    ];
+    if (c.reason) rows.push(['info', c.reason]);
+    rows.push(['radio', 'за повідомленнями моніторингових каналів · станом на ' + clock(c.updated_ms || Date.now())]);
+    const tip = glassTip({
+      color, glyph,
+      title: c.city || '',
+      sub: end ? 'Відбій повітряної тривоги' : 'Повітряна тривога · ' + levelText,
+      rows,
+      note: end ? 'Загрозу знято. Будьте уважні — тривога може повторитися.' : 'Прямуйте в укриття.',
+      quote: c.quote || '',
+    });
+    tip.classList.add('cc-gt');
+    // загрози за типами — компактні «чипи» в стилі підказки (піктограма + кількість + тип)
+    const chips = el('div', 'cc-chips');
+    for (const x of c.counts || []) {
+      const v = TYPES[x.type] || TYPES.general;
+      const chip = el('span', 'cc-chip');
+      chip.style.setProperty('--chip', v.mapColor || v.color || '#e5e7eb');
+      if (typeof iconNode === 'function') chip.append(iconNode(v.icon, v.label, 'cc-chip-glyph'));
+      chip.append(el('b', null, String(x.n)), el('span', null, x.label || v.short || v.label));
+      chips.append(chip);
+    }
+    if (c.pvo) { const ch = el('span', 'cc-chip is-pvo'); ch.append(el('b', null, String(c.pvo)), el('span', null, 'ППО / збито')); chips.append(ch); }
+    if (c.booms) { const ch = el('span', 'cc-chip is-boom'); ch.append(el('b', null, String(c.booms)), el('span', null, 'вибухи')); chips.append(ch); }
+    const rowsBox = tip.querySelector('.gt-rows');
+    if (chips.children.length) (rowsBox ? rowsBox.after(chips) : tip.append(chips));
+    const frame = el('div', 'cc-map');
+    const quote = tip.querySelector('.gt-quote');
+    tip.insertBefore(frame, tip.querySelector('.gt-note') || quote || null);
+    const root = el('div', 'cc-card leaflet-tooltip glass-tip');
+    root.style.setProperty('--gt-c', color);
+    root.append(tip);
+    document.body.append(root);
+    const wrap = document.querySelector('.mapwrap');
+    if (wrap) frame.append(wrap);
   }
 
   // ---- верхня плашка: назва, час; нижня — шкала часу ----
@@ -138,6 +208,10 @@
       await Promise.all([load(), boundariesLoaded(), tilesLoaded()]);
       await show(0);
       await tilesLoaded(4000);
+      if (card) {
+        const r = document.querySelector('.cc-card').getBoundingClientRect();
+        api.cardSize = { w: Math.ceil(r.width + r.left * 2), h: Math.ceil(r.bottom + r.top) };
+      }
       state.status = 'ready';
     } catch (e) {
       state.error = String(e && e.message || e);
