@@ -1198,3 +1198,10 @@ body.is-capture{padding:0!important;overflow:hidden;background:#0b1019}
 .cap-credit{position:absolute;right:16px;bottom:52px;font-size:10px;color:rgba(203,213,225,.7);text-shadow:0 1px 2px #000}
 .cap-place-label span{display:inline-block;transform:translateX(-50%);padding:2px 7px;border-radius:7px;background:rgba(10,15,25,.85);border:1px solid #facc15;
  color:#facc15;font:700 12px/1.2 system-ui,sans-serif;white-space:nowrap}
+
+/* ===== фокус: без білої рамки браузера після вибору зі списку / натискання; акуратне підсвічування лише з клавіатури ===== */
+select:focus,button:focus,input:focus,[role="button"]:focus,[role="tab"]:focus{outline:none}
+select:focus{border-color:rgba(125,211,252,.45);box-shadow:0 0 0 2px rgba(56,189,248,.14)}
+button:focus-visible,[role="tab"]:focus-visible,.m-grab:focus-visible{outline:none;box-shadow:0 0 0 2px rgba(56,189,248,.55)}
+select:focus:not(:focus-visible){box-shadow:none;border-color:#ffffff25}
+.leaflet-container:focus,.leaflet-interactive:focus{outline:none}
