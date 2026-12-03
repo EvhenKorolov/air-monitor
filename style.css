@@ -905,7 +905,7 @@ body{padding-bottom:calc(var(--sheet-peek) + var(--sheet-bottom) + 24px)}
 .tool-grid button[aria-pressed="true"]{background:rgba(56,189,248,.18);border-color:rgba(56,189,248,.55)}
 #shelter-toggle.is-alert{border-color:rgba(239,68,68,.7);box-shadow:0 0 0 2px rgba(239,68,68,.25);animation:shelter-pulse 2s ease-in-out infinite}
 @keyframes shelter-pulse{50%{box-shadow:0 0 0 5px rgba(239,68,68,.12)}}
-#theme-toggle{grid-column:1/-1}
+
 
 .shelters{display:grid;gap:4px;padding:6px 0 2px}
 .shelters[hidden]{display:none}
@@ -1210,3 +1210,21 @@ select{color-scheme:dark;-webkit-tap-highlight-color:transparent}
 select option,select optgroup{background:#1b2230;color:#eef2f8}
 select option:checked{background:#2563eb;color:#fff}
 .leaflet-container:focus,.leaflet-interactive:focus{outline:none}
+
+/* ===== «Області на карті» ===== */
+.area-pill{display:inline-flex;align-items:center;gap:8px;flex:none;max-width:100%;padding:5px 6px 5px 11px;border-radius:999px;font-size:12px;font-weight:650;
+ color:#bae6fd;background:rgba(56,189,248,.14);border:1px solid rgba(56,189,248,.45);white-space:nowrap}
+.area-pill[hidden]{display:none}
+.area-pill .ap-text{overflow:hidden;text-overflow:ellipsis}
+.area-pill .ap-clear{display:grid;place-items:center;width:20px;height:20px;border-radius:50%;background:rgba(255,255,255,.12);font-size:11px;color:#fff}
+.area-pill .ap-clear:hover{background:rgba(239,68,68,.6)}
+.m-peek .area-pill{justify-self:start}
+#area-filter-toggle[aria-pressed="true"]{background:rgba(56,189,248,.18);border-color:rgba(56,189,248,.55)}
+.af-quick{display:flex;flex-wrap:wrap;gap:6px}
+.af-quick button{padding:7px 12px;border-radius:10px;font-size:12.5px}
+.af-quick button.is-on{background:rgba(56,189,248,.2);border-color:rgba(56,189,248,.6)}
+.af-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:6px}
+.af-chip{padding:8px 10px;border-radius:10px;font-size:12.5px;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.af-chip.is-on{background:rgba(56,189,248,.22);border-color:rgba(56,189,248,.7);color:#e0f2fe}
+.af-chip.is-on::before{content:"✓ ";color:#7dd3fc}
+@media(max-width:520px){.af-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}

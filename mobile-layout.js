@@ -108,6 +108,7 @@
   function placeMobile(peek) {
     // згорнута панель: статус обраної області + чипи цілей (клік — переліт до цілі)
     move(q('.sidebar > .header'), peek);
+    move($('area-filter-pill'), peek);
     move($('threat-counts'), peek);
     const ov = pane('overview');
     move(q('.region-controls'), ov);
@@ -164,7 +165,8 @@
     move(tl?.querySelector('.legend-levels'), legend);
     move(q('#widget > .legend-row'), legend);
     move($('threat-key'), legend);
-    // нижня панель: чипи цілей + вкладки
+    // нижня панель: фільтр областей + чипи цілей + вкладки
+    move($('area-filter-pill'), peek);
     move($('threat-counts'), peek);
     const pl = pane('places');
     move($('places'), pl);

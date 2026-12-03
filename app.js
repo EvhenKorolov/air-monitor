@@ -78,7 +78,7 @@ function getCityState(city,offline=stale()){
 }
 function selectedState(offline=stale()){const c=selectedCity();return c?getCityState(c,offline):selectedZoneState(states,districts,BOUNDARY_PARENTS,selected(),selectedDistrict(),offline)}
 const cityLayer=map?L.layerGroup().addTo(map):null;
-let placesPanel=null,shelterLayer=null,replayMode=false,archiveAt=0;
+let placesPanel=null,shelterLayer=null,areaFilter=null,replayMode=false,archiveAt=0;
 /** «До вас ~N км · ≈M хв» у підказці цілі — від геопозиції або найближчого збереженого місця. */
 function myEta(it){
  if(!placesPanel||typeof amThreatTo!=='function')return null;
@@ -123,7 +123,7 @@ const bridgeLayer=map&&typeof BridgeLayer==='function'?new BridgeLayer(map):null
 const ruLayer=map&&typeof RussiaLayer==='function'?new RussiaLayer(map,TYPES,{onChange:()=>{renderTrajectories();renderImpacts();ruButton();}}):null;
 const allTrajectories=()=>ruLayer?trajectories.concat(ruLayer.trajectories()):trajectories;
 if(impactLayer)impactLayer.onRedraw=()=>renderImpacts();
-function renderImpacts(offline=stale()){if(replayMode)return;if(impactLayer)impactLayer.update(ruLayer?impacts.concat(ruLayer.impacts()):impacts,{filter:mapFilter(),offline,validType,targets:allTrajectories()});}
+function renderImpacts(offline=stale()){if(replayMode)return;if(impactLayer)impactLayer.update(areaFilter&&!CAPTURE?areaFilter.applyImpacts(ruLayer?impacts.concat(ruLayer.impacts()):impacts):(ruLayer?impacts.concat(ruLayer.impacts()):impacts),{filter:mapFilter(),offline,validType,targets:allTrajectories()});}
 function ruButton(){
  const b=$('ru-toggle');if(!b||!ruLayer)return;const on=ruLayer.enabled,s=ruLayer.summary();
  b.setAttribute('aria-pressed',String(on));b.classList.toggle('is-on',on);
@@ -144,6 +144,7 @@ if(map&&ruLayer){
 }
 /** Фільтр «Лише на мене»: цілі поруч або з курсом на геопозицію / збережені місця. */
 function towardFilter(list){
+ if(areaFilter&&!CAPTURE)list=areaFilter.apply(list);
  const box=$('toward-me');if(!box||!box.checked||!placesPanel||typeof amTowardAny!=='function')return list;
  const pts=placesPanel.points();if(!pts.length)return list;
  return list.filter(t=>amTowardAny(t,pts));
@@ -152,7 +153,7 @@ function renderTrajectories(offline=stale()){
  if(replayMode)return;
  const filter=mapFilter(),toward=$('toward-me')?.checked,pts=placesPanel?placesPanel.points().length:0;
  const stats=trajectoryLayer?trajectoryLayer.update(towardFilter(allTrajectories()),{filter,offline}):{targets:0,launches:0};
- $('trajectory-count').textContent=offline?'OFFLINE':!backendTracks?'бекенд без парсера каналів':`Цілей: ${stats.targets} · Запусків: ${stats.launches}`+(toward?(pts?' · лише на мене':' · ⚠ увімкніть геопозицію або додайте місце'):'');
+ $('trajectory-count').textContent=offline?'OFFLINE':!backendTracks?'бекенд без парсера каналів':`Цілей: ${stats.targets} · Запусків: ${stats.launches}`+(toward?(pts?' · лише на мене':' · ⚠ увімкніть геопозицію або додайте місце'):'')+(areaFilter?.active?' · області: '+areaFilter.set.size:'');
 }
 function mapFilter(){return $('trajectory-filter')?.value||'all'}
 /* Кількість цілей за типами в кожній області (за поточною позицією, інакше — за ціллю). */
@@ -526,6 +527,14 @@ if(map&&typeof PlacesPanel==='function'){
   onFocus:p=>{map.flyTo([p.lat,p.lon],Math.max(map.getZoom(),11),{duration:.7});if(window.innerWidth<900)$('map')?.scrollIntoView({behavior:'smooth',block:'center'});},
   onChange:()=>renderTrajectories()});
 }
+/* «Області на карті»: показувати цілі лише для вибраних областей */
+if(typeof AreaFilter==='function'){
+ areaFilter=new AreaFilter({storage,regions,label:name,boundaries:()=>boundaryMap,selected:()=>selected(),
+  onChange:()=>{if(replayMode&&replay?.active){replay.seek(replay.t);}else{renderTrajectories();renderImpacts();}}});
+ areaFilter.bindButton($('area-filter-toggle'));areaFilter.bindPill($('area-filter-pill'));
+ // межі областей вантажаться асинхронно — після них перемальовуємо з точним фільтром
+ map?.on('civilboundariesloaded',()=>{areaFilter.cache.clear();areaFilter.boxes=null;if(areaFilter.active){renderTrajectories();renderImpacts();}});
+}
 if(map&&typeof ShelterLayer==='function')shelterLayer=new ShelterLayer(map,{button:$('shelter-toggle'),box:$('shelters'),storage});
 (()=>{const box=$('toward-me');if(!box)return;try{box.checked=storage?.getItem('am-toward')==='1'}catch{}
  box.onchange=()=>{try{storage?.setItem('am-toward',box.checked?'1':'0')}catch{}renderTrajectories();};})();
@@ -538,7 +547,7 @@ const replay=map&&typeof ReplayController==='function'?new ReplayController(API_
  onFrame:f=>{
   const list=f.trajectories.filter(t=>t.country!=='RU'||ruLayer?.enabled),filter=mapFilter();
   trajectoryLayer?.update(towardFilter(list),{filter,offline:false,now:f.t});
-  impactLayer?.update(f.impacts,{filter,offline:false,now:f.t,validType,targets:list});
+  impactLayer?.update(areaFilter&&!CAPTURE?areaFilter.applyImpacts(f.impacts):f.impacts,{filter,offline:false,now:f.t,validType,targets:list});
   const codes=f.regions;
   boundaryMap?.render({states:replayStates(codes),districts:{},offline:false,selected:selected(),selectedDistrict:null,filter:'all',
    levelOf:(st,key,isDistrict)=>isDistrict?'green':codes[key]==='y'?'yellow':codes[key]?'red':'green'});
