@@ -143,11 +143,16 @@ if(map&&ruLayer){
  if(saved)ruLayer.setEnabled(true,{fly:false});
 }
 /** Фільтр «Лише на мене»: цілі поруч або з курсом на геопозицію / збережені місця. */
+/* ціль, до якої користувач перейшов кліком по чипу, показуємо 2 хв навіть поза фільтрами («Лише на мене», області) */
+const revealIds=new Map();
+const revealed=t=>{const until=revealIds.get(String(t?.id));return Boolean(until&&until>Date.now());};
 function towardFilter(list){
+ const all=list;
  if(areaFilter&&!CAPTURE)list=areaFilter.apply(list);
- const box=$('toward-me');if(!box||!box.checked||!placesPanel||typeof amTowardAny!=='function')return list;
- const pts=placesPanel.points();if(!pts.length)return list;
- return list.filter(t=>amTowardAny(t,pts));
+ const box=$('toward-me');
+ if(box&&box.checked&&placesPanel&&typeof amTowardAny==='function'){const pts=placesPanel.points();if(pts.length)list=list.filter(t=>amTowardAny(t,pts));}
+ if(revealIds.size){const ids=new Set(list.map(t=>String(t.id)));for(const t of all)if(revealed(t)&&!ids.has(String(t.id)))list=list.concat([t]);}
+ return list;
 }
 function renderTrajectories(offline=stale()){
  if(replayMode)return;
@@ -236,7 +241,14 @@ function focusThreat(type){
  // фільтр карти може ховати цей тип — скидаємо на «усі»
  const f=$('trajectory-filter');if(f&&f.value!=='all'&&!trajMatchesFilter({type,types:[type]},f.value)){f.value='all';rememberSelect('trajectory-filter','am-map-filter');renderTrajectories();}
  const id=String(list[i].id??list[i].key??'');
- if(!trajectoryLayer.focus(id)){renderTrajectories();trajectoryLayer.focus(id);}
+ if(!trajectoryLayer.focus(id)){
+  revealIds.set(id,Date.now()+120000);renderTrajectories();
+  if(!trajectoryLayer.focus(id)){
+   // маркера немає (немає точної позиції / застаріла) — просто показуємо місце з повідомлення
+   const t=list[i],p=[t.current_point,t.position,t.target_point].find(q=>q&&Number.isFinite(q.lat)&&Number.isFinite(q.lon));
+   if(p&&map)map.flyTo([p.lat,p.lon],Math.max(map.getZoom(),p.scope==='region'?8:9),{duration:.7});
+  }
+ }
  if(window.innerWidth<900)$('map')?.scrollIntoView({behavior:'smooth',block:'center'});
 }
 function renderAreaCounts(counts,offline,where){
