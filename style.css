@@ -1201,7 +1201,12 @@ body.is-capture{padding:0!important;overflow:hidden;background:#0b1019}
 
 /* ===== фокус: без білої рамки браузера після вибору зі списку / натискання; акуратне підсвічування лише з клавіатури ===== */
 select:focus,button:focus,input:focus,[role="button"]:focus,[role="tab"]:focus{outline:none}
-select:focus{border-color:rgba(125,211,252,.45);box-shadow:0 0 0 2px rgba(56,189,248,.14)}
+/* Chrome на Windows вважає клік по списку «клавіатурним» фокусом — тому для списків жодної рамки/підсвітки */
+select,select:focus,select:focus-visible,select:active{outline:none!important;box-shadow:none!important;border-color:#ffffff25}
 button:focus-visible,[role="tab"]:focus-visible,.m-grab:focus-visible{outline:none;box-shadow:0 0 0 2px rgba(56,189,248,.55)}
-select:focus:not(:focus-visible){box-shadow:none;border-color:#ffffff25}
+/* темні системні елементи (випадаючий список, смуги прокрутки, прапорці) — без білого тла на Windows */
+html{color-scheme:dark}
+select{color-scheme:dark;-webkit-tap-highlight-color:transparent}
+select option,select optgroup{background:#1b2230;color:#eef2f8}
+select option:checked{background:#2563eb;color:#fff}
 .leaflet-container:focus,.leaflet-interactive:focus{outline:none}
