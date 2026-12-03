@@ -2,10 +2,10 @@
  * Свої файли (html/js/css/geojson/іконки) — «мережа, інакше кеш»; тайли OSM — кеш з обмеженням;
  * API бота не кешуємо: останній знімок зберігає сама сторінка (localStorage) і показує його з позначкою «АРХІВ».
  */
-const SHELL = 'am-shell-v53';
+const SHELL = 'am-shell-v54';
 const TILES = 'am-tiles-v1';
 const TILE_LIMIT = 600;
-const PRECACHE = ['./', 'index.html', 'style.css?v=53', 'app.js?v=53', 'manifest.webmanifest', 'icons/icon-192.png',
+const PRECACHE = ['./', 'index.html', 'style.css?v=54', 'app.js?v=54', 'manifest.webmanifest', 'icons/icon-192.png',
   'regiony.geojson', 'rayony.geojson', 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css', 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js'];
 
 self.addEventListener('install', e => {
@@ -19,8 +19,11 @@ self.addEventListener('activate', e => {
 
 async function networkFirst(req) {
   const cache = await caches.open(SHELL);
+  const url = new URL(req.url);
+  // сторінку завжди перевіряємо на сервері (без 10-хвилинного HTTP-кешу GitHub Pages), щоб нова версія з'являлась одразу
+  const page = req.mode === 'navigate' || url.pathname.endsWith('/') || url.pathname.endsWith('.html');
   try {
-    const resp = await fetch(req);
+    const resp = page ? await fetch(req.url, { cache: 'no-cache', credentials: 'same-origin' }) : await fetch(req);
     if (resp && resp.ok) cache.put(req, resp.clone());
     return resp;
   } catch (err) {
