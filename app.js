@@ -484,7 +484,27 @@ const proximity=map&&typeof ProximityGuard==='function'?new ProximityGuard(map,{
  else if(!trajectoryLayer?.focus(String(c.raw.id??c.raw.key??'')))map.flyTo([c.lat,c.lon],Math.max(map.getZoom(),11),{duration:.7});
 }}):null;
 if(map&&boundaryMap&&!CAPTURE){ownLocation=new OwnLocation(map,boundaryMap,tg,{parents:BOUNDARY_PARENTS,label:name,onSelect:(r,d)=>{selectArea(r,d);render();}});ownLocation.start();}else{$('locate').disabled=true;$('location-status').textContent='Карта недоступна';}
-$('region').onchange=()=>{ownLocation?.manualSelection();selectArea(selected());render();};$('district-select').onchange=()=>{alertSounds.clearPending();ownLocation?.manualSelection();cityOptions();render();};$('city-select').onchange=()=>{alertSounds.clearPending();ownLocation?.manualSelection();render();};$('filter').onchange=()=>{rememberSelect('filter','am-feed-filter');renderFeed(stale());};
+/* Вибір області / району / міста у списку — карта переходить до вибраної території (з урахуванням панелей поверх карти) */
+function areaBounds(key,level){
+ const arr=key&&(level==='district'?boundaryMap?.raions:boundaryMap?.oblasts)?.get(key);if(!arr||!arr.length)return null;
+ let b=null;for(const l of arr){const lb=l.getBounds?.();if(lb&&lb.isValid())b=b?b.extend(lb):L.latLngBounds(lb.getSouthWest(),lb.getNorthEast());}
+ return b;
+}
+function focusSelection(){
+ if(!map)return;
+ try{if(window.innerWidth<800)window.amMobileSheet?.setState('peek');}catch{}
+ const css=getComputedStyle(document.documentElement),px=n=>parseFloat(css.getPropertyValue(n))||0;
+ const wide=window.innerWidth>=800&&document.body.classList.contains('m-layout');
+ const opts={paddingTopLeft:[(wide?px('--m-float-w'):0)+24,px('--m-top')+24],paddingBottomRight:[24,px('--m-peek')+(wide?px('--m-legend'):0)+24],duration:.8,maxZoom:11};
+ const c=selectedCity(),meta=c&&CITY_CATALOG[c];
+ if(meta&&Number.isFinite(meta.lat)){const b=L.latLng(meta.lat,meta.lon).toBounds(16000);map.flyToBounds(b,{...opts,maxZoom:12});return;}
+ const r=selected(),d=selectedDistrict();
+ const b=areaBounds(d,'district')||areaBounds(r,'oblast');
+ if(b){map.flyToBounds(b,opts);return;}
+ const row=regions.find(([k])=>k===r);
+ if(row)map.flyToBounds(L.latLng(row[1],row[2]).toBounds(r.startsWith('м.')?30000:200000),opts);
+}
+$('region').onchange=()=>{ownLocation?.manualSelection();selectArea(selected());render();focusSelection();};$('district-select').onchange=()=>{alertSounds.clearPending();ownLocation?.manualSelection();cityOptions();render();focusSelection();};$('city-select').onchange=()=>{alertSounds.clearPending();ownLocation?.manualSelection();render();focusSelection();};$('filter').onchange=()=>{rememberSelect('filter','am-feed-filter');renderFeed(stale());};
 (()=>{const box=$('boom-toggle');if(!box)return;try{box.checked=storage?.getItem('am-boom')!=='0'}catch{}
  impactLayer?.setVisible(box.checked);
  box.onchange=()=>{try{storage?.setItem('am-boom',box.checked?'1':'0')}catch{}impactLayer?.setVisible(box.checked);renderImpacts();};})();
