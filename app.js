@@ -10,6 +10,8 @@ $('fullscreen').onclick=full;
 const name=r=>r.startsWith('м.')||r==='АР Крим'?r:r+' область';
 for(const [r] of regions){const o=document.createElement('option');o.value=r;o.textContent=name(r);$('region').append(o)}$('region').value='Запорізька';
 let states={}, updated=0, failed=false, busy=false, lastError='';
+/* ?capture=1 — режим запису кадрів для карти-GIF у боті (capture.js): без звуку, геопозиції й живого потоку */
+const CAPTURE=/[?&]capture=/.test(location.search);
 const map=window.L?L.map('map',{minZoom:4,maxZoom:12,preferCanvas:false}).fitBounds([[44.3,22],[52.5,40.3]]):null;
 if(map){L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:12,attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}).addTo(map);
 if(window.ResizeObserver)new ResizeObserver(()=>map.invalidateSize()).observe($('map'));else window.addEventListener('resize',()=>map.invalidateSize());}else $('map').textContent='Карта недоступна';
@@ -403,7 +405,7 @@ function decorateStaticUi(){
 const alertSounds=new AlertSounds({button:$('sound'),note:$('sound-note'),unlockButton:$('sound-unlock'),documentRef:document,
  storage:(()=>{try{return window.localStorage}catch{return null}})(),contextFactory:()=>{const C=window.AudioContext||window.webkitAudioContext;return C?new C():null}});
 decorateStaticUi();
-alertSounds.unlock();
+if(!CAPTURE)alertSounds.unlock();else alertSounds.setEnabled?.(false);
 function cleanTypes(list,fallback,status){if(status!=='active')return [];const arr=Array.isArray(list)&&list.length?list:[fallback];return [...new Set(arr.filter(t=>THREAT_TYPES.includes(t)&&t!=='general'))];}
 function clean(a){return {status:['active','ended','unknown'].includes(a?.status)?a.status:'unknown',scope:a?.scope==='district'?'district':null,threat_type:validType(a?.threat_type),threat_types:civilReasonList(a?.threat_types,a?.threat_type),last_reported_threat_types:civilReasonList(a?.last_reported_threat_types,a?.last_reported_threat_type),last_reported_threat_type:CIVIL_REASON_TYPES.concat(['mixed']).includes(a?.last_reported_threat_type)?a.last_reported_threat_type:null,last_reported_threat_at_ms:Number.isFinite(a?.last_reported_threat_at_ms)?a.last_reported_threat_at_ms:NaN,started_at_ms:Number.isFinite(a?.started_at_ms)?a.started_at_ms:NaN,ended_at_ms:Number.isFinite(a?.ended_at_ms)?a.ended_at_ms:NaN,official:['active','partial','none'].includes(a?.official)?a.official:null,source:a?.source==='official'?'official':null}}
 const regionNames=new Set(regions.map(([r])=>r));
@@ -481,7 +483,7 @@ const proximity=map&&typeof ProximityGuard==='function'?new ProximityGuard(map,{
  if(c.kind==='impact')map.flyTo([c.lat,c.lon],Math.max(map.getZoom(),11),{duration:.7});
  else if(!trajectoryLayer?.focus(String(c.raw.id??c.raw.key??'')))map.flyTo([c.lat,c.lon],Math.max(map.getZoom(),11),{duration:.7});
 }}):null;
-if(map&&boundaryMap){ownLocation=new OwnLocation(map,boundaryMap,tg,{parents:BOUNDARY_PARENTS,label:name,onSelect:(r,d)=>{selectArea(r,d);render();}});ownLocation.start();}else{$('locate').disabled=true;$('location-status').textContent='Карта недоступна';}
+if(map&&boundaryMap&&!CAPTURE){ownLocation=new OwnLocation(map,boundaryMap,tg,{parents:BOUNDARY_PARENTS,label:name,onSelect:(r,d)=>{selectArea(r,d);render();}});ownLocation.start();}else{$('locate').disabled=true;$('location-status').textContent='Карта недоступна';}
 $('region').onchange=()=>{ownLocation?.manualSelection();selectArea(selected());render();};$('district-select').onchange=()=>{alertSounds.clearPending();ownLocation?.manualSelection();cityOptions();render();};$('city-select').onchange=()=>{alertSounds.clearPending();ownLocation?.manualSelection();render();};$('filter').onchange=()=>{rememberSelect('filter','am-feed-filter');renderFeed(stale());};
 (()=>{const box=$('boom-toggle');if(!box)return;try{box.checked=storage?.getItem('am-boom')!=='0'}catch{}
  impactLayer?.setVisible(box.checked);
@@ -542,5 +544,6 @@ function applyTheme(){
 if($('theme-toggle'))$('theme-toggle').onclick=()=>{const i=THEMES.findIndex(x=>x[0]===themeMode);themeMode=THEMES[(i+1)%THEMES.length][0];try{storage?.setItem('am-theme',themeMode)}catch{}applyTheme();};
 applyTheme();setInterval(applyTheme,5*60000);
 /* PWA: застосунок працює й відкривається без мережі (останній знімок — у localStorage) */
-if('serviceWorker' in navigator&&location.protocol==='https:')window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
-$('refresh').onclick=refresh;refresh();setInterval(timer,1000);startPolling();startLive();liveBadge();setInterval(render,30000);setInterval(()=>proximity?.check(),30000);
+if(!CAPTURE&&'serviceWorker' in navigator&&location.protocol==='https:')window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
+$('refresh').onclick=refresh;
+if(!CAPTURE){refresh();setInterval(timer,1000);startPolling();startLive();liveBadge();setInterval(render,30000);setInterval(()=>proximity?.check(),30000);}

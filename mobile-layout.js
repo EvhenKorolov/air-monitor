@@ -1,4 +1,5 @@
-/* Мобільний макет «карта на весь екран» (ширина < 800 px).
+/* Макет «карта на весь екран» — однаковий на телефоні й комп’ютері.
+ * На комп’ютері шторка — плаваюча картка зліва (420 px), на телефоні — на всю ширину знизу.
  * Карта займає весь екран; зверху — компактна напівпрозора панель із назвою й кнопками,
  * знизу — висувна панель із трьома положеннями (згорнута / половина / повна) і вкладками:
  *   Огляд · Місця · Шари · Стрічка.
@@ -7,7 +8,8 @@
  */
 (() => {
   'use strict';
-  const MQ = window.matchMedia('(max-width: 799px)');
+  const MQ = window.matchMedia(/[?&]classic\b/.test(location.search) ? '(max-width: 0px)' : 'all');   // ?classic — старий макет
+  const WIDE = window.matchMedia('(min-width: 800px)');
   const $ = id => document.getElementById(id);
   const q = sel => document.querySelector(sel);
   const TABS = [
@@ -84,7 +86,7 @@
     move(q('#sheet-content .sheet-grid'), pane('feed'));
     document.body.classList.add('m-layout');
     setTab(tab);
-    setState('peek', true);
+    setState(WIDE.matches ? 'half' : 'peek', true);
     measure();
     refreshMap();
   }
@@ -200,16 +202,16 @@
     peek.addEventListener('click', e => {
       if (suppressClick) { e.stopPropagation(); e.preventDefault(); return; }
       // клік по чипу цілі / статусу: чип — показує ціль на карті (шторку згортаємо), статус — розгортає
-      if (e.target.closest('.threat-count-chip')) { setState('peek'); return; }
+      if (e.target.closest('.threat-count-chip')) { if (!WIDE.matches) setState('peek'); return; }
       if (!e.target.closest('button, select, a, input, [role="button"]')) setState(state === 'peek' ? 'half' : 'peek');
     }, true);
     // дії, що показують щось на карті, згортають шторку, щоб карту було видно
     sheet.addEventListener('click', e => {
       if (suppressClick) return;
-      if (e.target.closest('.place-main, .shelter-row, #replay-toggle, [data-act="pick"], #shelter-toggle, .event[data-id]')) setTimeout(() => setState('peek'), 50);
+      if (!WIDE.matches && e.target.closest('.place-main, .shelter-row, #replay-toggle, [data-act="pick"], #shelter-toggle, .event[data-id]')) setTimeout(() => setState('peek'), 50);
     });
     // клік по порожній карті при розгорнутій шторці — згортаємо
-    $('map')?.addEventListener('pointerdown', () => { if (active && state !== 'peek') setState('peek'); });
+    $('map')?.addEventListener('pointerdown', () => { if (active && state !== 'peek' && !WIDE.matches) setState('peek'); });
   }
 
   function apply() {

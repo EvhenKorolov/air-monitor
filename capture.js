@@ -1,0 +1,147 @@
+/* Режим запису кадрів для карти-GIF у Telegram-боті: index.html?capture=1&lat=…&lon=…&km=30&min=30&frames=24&places=…
+ * Сторінка показує лише карту (ті самі піктограми, траєкторії, вибухи, ППО, зони, ТОТ, що й у застосунку)
+ * у квадраті ±km навколо місць і програє останні min хвилин з /api/history.
+ * Бот (services/air_capture.py) викликає window.amCapture.show(i) і знімає скриншот кожного кадру.
+ */
+(() => {
+  'use strict';
+  if (typeof CAPTURE === 'undefined' || !CAPTURE || !map) return;
+  const P = new URLSearchParams(location.search);
+  const lat = Number(P.get('lat')), lon = Number(P.get('lon'));
+  const km = Math.max(5, Math.min(150, Number(P.get('km')) || 30));
+  const minutes = Math.max(5, Math.min(180, Number(P.get('min')) || 30));
+  const count = Math.max(1, Math.min(60, Number(P.get('frames')) || 24));
+  const title = P.get('title') || '';
+  const places = (P.get('places') || '').split(';').map(s => {
+    const [name, la, lo, r] = s.split('|');
+    return { name: name || 'Місце', lat: Number(la), lon: Number(lo), r: Number(r) || 5 };
+  }).filter(p => Number.isFinite(p.lat) && Number.isFinite(p.lon));
+  const state = { status: 'loading', error: null, frames: [], times: [] };
+  const api = window.amCapture = { get status() { return state.status; }, get error() { return state.error; }, count, show };
+  document.body.classList.add('is-capture');
+
+  // ---- вигляд карти: квадрат ±km навколо центру ----
+  const cLat = Number.isFinite(lat) ? lat : places.length ? places.reduce((a, p) => a + p.lat, 0) / places.length : 48.5;
+  const cLon = Number.isFinite(lon) ? lon : places.length ? places.reduce((a, p) => a + p.lon, 0) / places.length : 31.2;
+  const dLat = km / 111.0, dLon = km / (111.32 * Math.cos(cLat * Math.PI / 180));
+  map.options.maxZoom = 14;
+  map.invalidateSize();
+  map.fitBounds([[cLat - dLat, cLon - dLon], [cLat + dLat, cLon + dLon]], { animate: false, padding: [0, 0] });
+
+  // ---- місця: зірки (як у «Мої місця») + коло радіуса сповіщень ----
+  if (placesPanel) {
+    placesPanel.places = places.map((p, i) => ({ id: 'c' + i, name: p.name, lat: p.lat, lon: p.lon }));
+    placesPanel.draw();
+  }
+  for (const p of places) {
+    L.circle([p.lat, p.lon], { radius: p.r * 1000, color: '#ffffff', weight: 2, opacity: .7, dashArray: '6 6', fill: false, interactive: false }).addTo(map);
+    L.marker([p.lat, p.lon], { interactive: false, keyboard: false, zIndexOffset: 900,
+      icon: L.divIcon({ className: 'cap-place-label', html: `<span>${p.name.replace(/[<>&]/g, '')}</span>`, iconSize: [0, 0], iconAnchor: [0, 26] }) }).addTo(map);
+  }
+
+  // ---- верхня плашка: назва, час; нижня — шкала часу ----
+  const hud = document.createElement('div');
+  hud.className = 'cap-hud';
+  hud.innerHTML = '<div class="cap-top"><b class="cap-title"></b><span class="cap-time"></span></div>' +
+    '<div class="cap-bottom"><span class="cap-from"></span><i class="cap-bar"><i></i></i><span>зараз</span></div>' +
+    '<div class="cap-credit">© OpenStreetMap · DeepStateMap · Air Monitor</div>';
+  hud.querySelector('.cap-title').textContent = title || places.map(p => p.name).join(', ') || 'Обстановка';
+  document.body.append(hud);
+  const timeEl = hud.querySelector('.cap-time'), barEl = hud.querySelector('.cap-bar > i');
+
+  const fmt = ms => new Date(ms).toLocaleTimeString('uk-UA', { timeZone: 'Europe/Kyiv', hour: '2-digit', minute: '2-digit' });
+  const codeOf = r => !r || r.status !== 'active' ? null : r.level === 'red' ? 'r' : r.level === 'yellow' ? 'y' : r.scope === 'district' ? 'd' : 'a';
+
+  async function load() {
+    const now = Date.now(), from = now - minutes * 60000;
+    const [hist, live] = await Promise.all([
+      fetch(API_BASE + '/history?hours=' + Math.ceil(minutes / 60 + 0.3), { cache: 'no-store' }).then(r => r.ok ? r.json() : null).catch(() => null),
+      fetchAlerts().catch(() => null),
+    ]);
+    const frames = ((hist && hist.frames) || []).filter(f => f.t >= from - 15 * 60000).sort((a, b) => a.t - b.t)
+      .map(f => ({ t: f.t, tracks: f.v.map(k => hist.versions[k]).filter(v => v && !v.ru), regions: f.r || {} }));
+    if (live && Number.isFinite(live.updated_at_ms)) {
+      const regions = {};
+      for (const [k, r] of Object.entries(live.regions || {})) { const c = codeOf(r); if (c) regions[k] = c; }
+      frames.push({ t: now, tracks: (live.trajectories || []).filter(t => t && t.country !== 'RU'), regions, live: true });
+    }
+    const impacts = ((hist && hist.impacts) || []).concat((live && live.impacts) || [])
+      .filter(i => i && !['power', 'power_sched'].includes(i.kind));
+    // шлях кожної цілі: (час, позиція) — для плавного руху між повідомленнями й лінії «пройдений шлях»
+    const paths = new Map();
+    for (const f of frames) for (const t of f.tracks) {
+      const p = t.current_point && Number.isFinite(t.current_point.lat) && t.current_point.scope !== 'region' ? t.current_point : null;
+      if (!p) continue;
+      const at = t.updated_ms || t.at_ms || f.t, seq = paths.get(String(t.id)) || [];
+      const last = seq[seq.length - 1];
+      if (!last || ((last.p.lat !== p.lat || last.p.lon !== p.lon) && at >= last.t)) seq.push({ t: at, p });
+      paths.set(String(t.id), seq);
+    }
+    const start = frames.length ? Math.max(from, Math.min(frames[0].t, now)) : now;
+    state.times = count === 1 || now - start < 60000 ? [now] : Array.from({ length: count }, (_, i) => start + (now - start) * i / (count - 1));
+    state.frames = frames; state.impacts = impacts; state.paths = paths;
+    hud.querySelector('.cap-from').textContent = '−' + Math.round((now - start) / 60000) + ' хв';
+    api.count = state.times.length;
+  }
+
+  function interp(seq, t) {
+    if (!seq || !seq.length) return null;
+    if (t <= seq[0].t) return seq[0].p;
+    for (let i = 1; i < seq.length; i++) {
+      const a = seq[i - 1], b = seq[i];
+      if (t <= b.t) { const k = (t - a.t) / Math.max(1, b.t - a.t); return { ...b.p, lat: a.p.lat + (b.p.lat - a.p.lat) * k, lon: a.p.lon + (b.p.lon - a.p.lon) * k }; }
+    }
+    return seq[seq.length - 1].p;
+  }
+
+  function show(i) {
+    const t = state.times[Math.max(0, Math.min(state.times.length - 1, i))] ?? Date.now();
+    let f = null;
+    for (const x of state.frames) if (x.t <= t + 1) f = x;
+    f = f || state.frames[0] || { t, tracks: [], regions: {} };
+    const tracks = f.tracks.map(tr => {
+      const seq = (state.paths.get(String(tr.id)) || []).filter(s => s.t <= t + 1);
+      const cur = interp(seq, t);
+      if (!cur) return tr;
+      return { ...tr, current_point: { ...(tr.current_point || {}), ...cur }, points: seq.map(s => s.p).concat([cur]), updated_ms: Math.min(t, tr.updated_ms || t) };
+    });
+    const impacts = state.impacts.filter(x => { const at = x.updated_ms || x.at_ms || 0; return at <= t && t - at <= 20 * 60000; });
+    replay?.onFrame({ t, trajectories: tracks, impacts, regions: f.regions || {} });
+    timeEl.textContent = fmt(t);
+    barEl.style.width = (state.times.length > 1 ? (i / (state.times.length - 1)) * 100 : 100) + '%';
+    return new Promise(res => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(res, 120))));
+  }
+
+  function tilesLoaded(timeout = 12000) {
+    return new Promise(res => {
+      let layer = null;
+      map.eachLayer(l => { if (l instanceof L.TileLayer) layer = l; });
+      if (!layer) return res();
+      const done = () => res();
+      if (!layer._loading) return setTimeout(done, 300);
+      layer.once('load', () => setTimeout(done, 300));
+      setTimeout(done, timeout);
+    });
+  }
+
+  function boundariesLoaded(timeout = 15000) {
+    return new Promise(res => {
+      if (boundaryMap && boundaryMap.loaded && boundaryMap.loaded.oblast) return res();
+      map.once('civilboundariesloaded', () => res());
+      setTimeout(res, timeout);
+    });
+  }
+
+  (async () => {
+    try {
+      replay?.onEnter();
+      await Promise.all([load(), boundariesLoaded(), tilesLoaded()]);
+      await show(0);
+      await tilesLoaded(4000);
+      state.status = 'ready';
+    } catch (e) {
+      state.error = String(e && e.message || e);
+      state.status = 'error';
+    }
+  })();
+})();
