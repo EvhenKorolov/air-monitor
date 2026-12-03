@@ -253,6 +253,12 @@ class StatusPanel {
     if (n) check(!n.error, 'Сповіщення в боті', n.error ? n.error : `@${n.bot_username || '—'} · місць: ${n.places}, користувачів: ${n.users}, надіслано за добу: ${n.sent_24h}` + (n.errors ? `, помилок: ${n.errors}` : ''));
     else check(false, 'Сповіщення в боті', 'модуль не запущено', true);
     check(true, 'Живий потік', `підключено переглядачів: ${h.sse_clients ?? 0}`);
+    const sys = h.system;
+    if (sys && sys.memory_mb != null) {
+      const pct = Math.round(sys.memory_mb / (sys.memory_limit_mb || 512) * 100);
+      const disk = Object.entries(sys.disk || {}).filter(([, v]) => v.files).map(([k, v]) => `${k}: ${v.files} ф., ${v.mb} МБ`).join(' · ');
+      check(pct < 85, 'Пам’ять сервера', `${sys.memory_mb} з ${sys.memory_limit_mb} МБ (${pct}%)` + (pct >= 85 ? ' — ризик R14, карта в боті малюється спрощено' : '') + (disk ? ` · тимчасові файли — ${disk}` : ''), pct < 100);
+    }
 
     const chans = (h.channels || []).slice().sort((a, b) => (a.ru - b.ru) || ((a.age_min ?? 1e9) - (b.age_min ?? 1e9)));
     body.append(amEl('h4', null, `Канали (${chans.length})`));

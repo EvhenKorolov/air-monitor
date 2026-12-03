@@ -307,7 +307,7 @@ function render(){
  $('threat-caption').textContent=(s==='active'?lv.hint+' · ':'')+multiLabels+(reasonUnknown?' · Причину не вказано':'')+(!city&&!district&&s==='active'&&a.scope==='district'?' · частина області':'')+(a.scope==='monitor'?' · офіційної тривоги в даних немає, цілі виявлено моніторинговими каналами':'')+previousReason+(city?' · статус міста або ширшої території':'')+(!city&&district&&s!=='unknown'&&a===region?' · за статусом області':'');
  $('live-label').textContent=offline?'НЕАКТУАЛЬНО':archiveAt?'АРХІВ':s==='active'?'LIVE':'СТАТУС';$('mode').textContent=offline?'OFFLINE':archiveAt?'АРХІВ':'ONLINE';
  const ab=$('archive-banner');if(ab){ab.hidden=!archiveAt;if(archiveAt)ab.textContent='⚠ Немає зв’язку з сервером — показано останні відомі дані на '+dateText(archiveAt)+'. Обстановка могла змінитися!';}$('mode').dataset.online=String(!offline);
- $('updated').textContent=(updated?'Зв’язок перевірено: '+dateText(updated):'Немає даних')+(analyzerVersion?' · аналізатор '+analyzerVersion:'')+(updated&&!backendTracks?' · ⚠ бекенд застарілий: оновіть бота, щоб бачити цілі з каналів':'');
+ $('updated').textContent=(updated?'Зв’язок перевірено: '+dateText(updated):'Немає даних')+(updated&&!backendTracks?' · ⚠ бекенд застарілий: оновіть бота, щоб бачити цілі з каналів':'');
  $('active').textContent=offline?'—':Object.values(states).filter(a=>a.status==='active').length;
  $('known').textContent=offline?'—':Object.values(states).filter(a=>a.status!=='unknown').length;
  renderPublicAdvisories(offline);

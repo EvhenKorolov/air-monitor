@@ -1069,20 +1069,37 @@ body.m-layout{padding:0;height:100dvh;overflow:hidden;overscroll-behavior:none}
 .m-pane .sheet-card .feed{max-height:none;overflow:visible}
 
 
-/* комп’ютер: панель — плаваюча картка зліва, карта на весь екран праворуч від неї */
+/* комп’ютер: широка панель унизу на всю ширину; статус і вкладки — в один рядок,
+   вміст вкладки розкладається колонками (без вертикальної прокрутки) */
 @media(min-width:800px){
-#m-sheet{left:12px;right:auto;width:420px;bottom:12px;border-radius:20px;border-bottom:1px solid rgba(255,255,255,.16);max-height:calc(100dvh - var(--m-top,56px) - 18px)}
+#m-sheet{left:12px;right:12px;width:auto;bottom:12px;border-radius:18px;border-bottom:1px solid rgba(255,255,255,.16);
+ display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto auto minmax(0,1fr);grid-template-areas:"grab grab" "peek tabs" "panes panes"}
+.m-grab{grid-area:grab;height:16px;cursor:ns-resize}
+.m-peek{grid-area:peek;display:flex;align-items:center;gap:12px;padding:0 14px 8px;min-width:0}
+.m-peek > .header{flex:0 1 auto;min-width:0}
+.m-peek .threat-counts{flex:1 1 auto;min-width:0;padding:4px 8px}
+.m-tabs{grid-area:tabs;display:flex;gap:4px;border-top:0;padding:0 10px 8px;align-self:center}
+.m-tabs button{flex-direction:row;gap:6px;padding:7px 12px;font-size:12.5px}
+.m-tabs button svg{width:17px;height:17px}
+.m-panes{grid-area:panes}
+.m-pane{display:block;height:100%;overflow-x:auto;overflow-y:hidden;padding:10px 14px 12px;columns:270px;column-gap:14px;column-fill:auto;scrollbar-width:thin}
+.m-pane[hidden]{display:none}
+.m-pane > *{break-inside:avoid;margin:0 0 10px!important}
+.m-pane > #trajectory-legend{break-inside:auto}
+.m-pane[data-pane="feed"]{columns:auto}
+.m-pane[data-pane="feed"] .sheet-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));height:100%;margin:0!important}
+.m-pane[data-pane="feed"] .sheet-card.threat{overflow:hidden;min-height:0}
+.m-pane[data-pane="feed"] .sheet-card .feed{overflow-y:auto;scrollbar-width:thin}
+.m-pane .region-controls{grid-template-columns:1fr}
 .m-layout .app-header{left:12px;right:12px;top:10px;padding:6px 8px 6px 16px}
 .m-layout .app-header .brand{font-size:17px}
 .m-layout .app-header .sub{display:block;font-size:10.5px}
-.m-layout .leaflet-top.leaflet-left{left:440px}
-.m-layout .leaflet-bottom{bottom:0}
-.m-layout .leaflet-bottom.leaflet-left{left:440px}
-.m-layout .replay-bar,.m-layout .archive-banner{left:448px;right:14px;bottom:14px}
-.m-layout .proximity-banner{left:auto;right:14px;width:min(460px,calc(100% - 520px));top:calc(var(--m-top,56px) + 54px)}
-.m-tabs button{padding:6px 2px;font-size:11.5px}
-.m-grab{cursor:ns-resize}
+.m-layout .leaflet-bottom{bottom:var(--m-peek,80px)}
+.m-layout .replay-bar,.m-layout .archive-banner{left:14px;right:14px;bottom:calc(var(--m-peek,80px) + 20px)}
+.m-layout .proximity-banner{left:auto;right:14px;width:min(460px,calc(100% - 120px));top:calc(var(--m-top,56px) + 54px)}
 }
+/* телефон: прокрутка вмісту лишається (жестом), але без смуги прокрутки */
+@media(max-width:799px){.m-pane{scrollbar-width:none}.m-pane::-webkit-scrollbar{display:none}}
 
 /* ===== режим запису кадрів для карти-GIF у боті (capture.js) ===== */
 body.is-capture{padding:0!important;overflow:hidden;background:#0b1019}

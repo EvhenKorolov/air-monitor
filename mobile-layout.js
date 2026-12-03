@@ -85,6 +85,17 @@
     for (const n of document.querySelectorAll('#widget > .caption, #widget > #notice')) move(n, ly);
     move(q('#sheet-content .sheet-grid'), pane('feed'));
     document.body.classList.add('m-layout');
+    // кольори статусу (--a) задає тема #widget — шторка поза ним, тож дзеркалимо клас теми
+    const widget = $('widget');
+    if (widget && !sheet.dataset.themeSync) {
+      sheet.dataset.themeSync = '1';
+      const sync = () => {
+        for (const c of [...sheet.classList]) if (c.startsWith('theme-')) sheet.classList.remove(c);
+        for (const c of widget.classList) if (c.startsWith('theme-')) sheet.classList.add(c);
+      };
+      sync();
+      new MutationObserver(sync).observe(widget, { attributes: true, attributeFilter: ['class'] });
+    }
     setTab(tab);
     setState(WIDE.matches ? 'half' : 'peek', true);
     measure();
@@ -105,8 +116,20 @@
     refreshMap();
   }
 
+  let fitted = false;
   function refreshMap() {
-    setTimeout(() => { try { window.map?.invalidateSize?.(); } catch { /* */ } try { map.invalidateSize(); } catch { /* */ } }, 60);
+    const m = (typeof map !== 'undefined' && map) || window.map;
+    if (!m) return;
+    const run = () => {
+      try { m.invalidateSize({ pan: false }); } catch { /* */ }
+      // перший показ: карта створювалась під старий макет — заново вписуємо Україну у видиму частину
+      if (!fitted && active) {
+        fitted = true;
+        try { m.fitBounds([[44.3, 22], [52.5, 40.3]], { animate: false, paddingTopLeft: [0, 50], paddingBottomRight: [0, heights().peek] }); } catch { /* */ }
+      }
+    };
+    run();
+    setTimeout(run, 60);
   }
 
   function setTab(key) {
@@ -119,10 +142,15 @@
   }
 
   function heights() {
-    const peekH = sheet.querySelector('.m-grab').offsetHeight + sheet.querySelector('.m-peek').offsetHeight +
-      sheet.querySelector('.m-tabs').offsetHeight + safeBottom();
+    // усе, що над вкладками-панелями (ручка, статус, вкладки) — висота згорнутої шторки
+    const peekH = sheet.querySelector('.m-panes').offsetTop + safeBottom();
     const top = (q('.app-header')?.getBoundingClientRect().bottom || 50) + 8;
     const full = Math.max(peekH + 80, window.innerHeight - top);
+    if (WIDE.matches) {
+      // комп’ютер: широка панель унизу, вміст розкладено колонками — без вертикальної прокрутки
+      const half = Math.min(full, peekH + Math.max(230, Math.min(330, Math.round(window.innerHeight * 0.34))));
+      return { peek: peekH, half, full: half };
+    }
     return { peek: peekH, half: Math.min(full, Math.max(peekH + 120, Math.round(window.innerHeight * 0.52))), full };
   }
 
@@ -131,6 +159,7 @@
   }
 
   function setState(next, instant = false) {
+    if (next === 'full' && WIDE.matches) next = 'half';
     state = next;
     if (!sheet) return;
     sheet.dataset.state = next;
@@ -225,6 +254,7 @@
   window.addEventListener('resize', remeasure);
   window.visualViewport?.addEventListener('resize', remeasure);
   MQ.addEventListener ? MQ.addEventListener('change', apply) : MQ.addListener(apply);
+  WIDE.addEventListener?.('change', () => { if (active) { setState(WIDE.matches ? 'half' : 'peek', true); measure(); refreshMap(); } });
   apply();
   if (window.ResizeObserver && sheet) new ResizeObserver(remeasure).observe(sheet.querySelector('.m-peek'));
   if (window.ResizeObserver) { const h = q('.app-header'); if (h) new ResizeObserver(remeasure).observe(h); }
