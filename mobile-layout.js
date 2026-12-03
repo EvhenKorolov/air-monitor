@@ -1,5 +1,7 @@
 /* Макет «карта на весь екран» — однаковий на телефоні й комп’ютері.
- * На комп’ютері шторка — плаваюча картка зліва (420 px), на телефоні — на всю ширину знизу.
+ * Комп’ютер (≥ 800 px): зліва зверху — плаваюча картка «Обстановка» (статус, вибір області, таймер),
+ *   унизу — смуга-легенда, над нею — панель із вкладками Місця · Шари · Стрічка.
+ * Телефон: усе в одній висувній шторці знизу з вкладками Огляд · Місця · Шари · Стрічка.
  * Карта займає весь екран; зверху — компактна напівпрозора панель із назвою й кнопками,
  * знизу — висувна панель із трьома положеннями (згорнута / половина / повна) і вкладками:
  *   Огляд · Місця · Шари · Стрічка.
@@ -18,7 +20,9 @@
     ['layers', 'Шари', '<path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3 13 9 5 9-5"/>'],
     ['feed', 'Стрічка', '<path d="M5 6h14M5 12h14M5 18h9"/>'],
   ];
-  let moves = [], sheet = null, state = 'peek', tab = 'overview', active = false, drag = null, suppressClick = false;
+  let moves = [], sheet = null, float = null, legend = null, state = 'peek', tab = 'overview', active = false, drag = null, suppressClick = false;
+  let desktop = false;
+  const themed = new Set();
 
   function move(node, target) {
     if (!node || !target) return;
@@ -53,12 +57,55 @@
 
   function pane(key) { return sheet.querySelector(`.m-pane[data-pane="${key}"]`); }
 
-  function enter() {
-    if (active) return;
-    active = true;
-    moves = [];
-    if (!sheet) build(); else document.body.append(sheet);
-    const peek = sheet.querySelector('.m-peek');
+  /** Плаваюча картка «Обстановка» (комп’ютер): згортається до рядка статусу. */
+  function buildFloat() {
+    float = document.createElement('aside');
+    float.id = 'm-float';
+    float.setAttribute('aria-label', 'Обстановка у вибраній області');
+    float.innerHTML = '<div class="mf-head"><div class="mf-status"></div><button type="button" class="mf-toggle" aria-label="Згорнути або розгорнути">' +
+      '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m6 15 6-6 6 6"/></svg></button></div>' +
+      '<div class="mf-body"><div class="mf-col mf-main"></div><div class="mf-row mf-time"></div><div class="mf-foot"></div></div>';
+    let collapsed = false;
+    try { collapsed = localStorage.getItem('am-float-collapsed') === '1'; } catch { /* */ }
+    const set = v => {
+      collapsed = v;
+      float.classList.toggle('is-collapsed', v);
+      float.querySelector('.mf-toggle').setAttribute('aria-expanded', String(!v));
+      try { localStorage.setItem('am-float-collapsed', v ? '1' : '0'); } catch { /* */ }
+      measure();
+    };
+    float.querySelector('.mf-toggle').onclick = () => set(!collapsed);
+    float.querySelector('.mf-status').onclick = () => { if (collapsed) set(false); };
+    set(collapsed);
+    return float;
+  }
+
+  /** Смуга-легенда внизу екрана (комп’ютер). */
+  function buildLegend() {
+    legend = document.createElement('footer');
+    legend.id = 'm-legend';
+    legend.setAttribute('aria-label', 'Легенда карти');
+    return legend;
+  }
+
+  function syncTheme(el) {
+    const widget = $('widget');
+    if (!widget || !el) return;
+    themed.add(el);
+    const sync = () => {
+      for (const t of themed) {
+        for (const c of [...t.classList]) if (c.startsWith('theme-')) t.classList.remove(c);
+        for (const c of widget.classList) if (c.startsWith('theme-')) t.classList.add(c);
+      }
+    };
+    sync();
+    if (!widget.dataset.themeObserved) {
+      widget.dataset.themeObserved = '1';
+      new MutationObserver(sync).observe(widget, { attributes: true, attributeFilter: ['class'] });
+    }
+  }
+
+  function placeMobile(peek) {
     // згорнута панель: статус обраної області + чипи цілей (клік — переліт до цілі)
     move(q('.sidebar > .header'), peek);
     move($('threat-counts'), peek);
@@ -84,20 +131,68 @@
     move(q('#widget > .legend-row'), ly);
     for (const n of document.querySelectorAll('#widget > .caption, #widget > #notice')) move(n, ly);
     move(q('#sheet-content .sheet-grid'), pane('feed'));
-    document.body.classList.add('m-layout');
-    // кольори статусу (--a) задає тема #widget — шторка поза ним, тож дзеркалимо клас теми
-    const widget = $('widget');
-    if (widget && !sheet.dataset.themeSync) {
-      sheet.dataset.themeSync = '1';
-      const sync = () => {
-        for (const c of [...sheet.classList]) if (c.startsWith('theme-')) sheet.classList.remove(c);
-        for (const c of widget.classList) if (c.startsWith('theme-')) sheet.classList.add(c);
-      };
-      sync();
-      new MutationObserver(sync).observe(widget, { attributes: true, attributeFilter: ['class'] });
+  }
+
+  function placeDesktop(peek) {
+    if (!float) buildFloat();
+    if (!legend) buildLegend();
+    document.body.append(float, legend);
+    syncTheme(float);
+    if (window.ResizeObserver && !legend.dataset.ro) {
+      legend.dataset.ro = '1';
+      const ro = new ResizeObserver(() => remeasure());
+      ro.observe(legend);
+      ro.observe(float);
     }
+    // картка «Обстановка» зліва зверху
+    move(q('.sidebar > .header'), float.querySelector('.mf-status'));
+    const main = float.querySelector('.mf-main');
+    move(q('.region-controls'), main);
+    move(q('.sidebar > .threat'), main);
+    move($('public-advisories'), main);
+    move($('area-reasons'), main);
+    move($('region-summary'), main);
+    const time = float.querySelector('.mf-time');
+    move(q('.sidebar > .timer'), time);
+    move(q('.sidebar > .stats'), time);
+    const foot = float.querySelector('.mf-foot');
+    move($('updated'), foot);
+    move(q('.sidebar > .notice'), foot);
+    // легенда внизу: позначки, рівні тривоги, піктограми цілей, статуси областей
+    const tl = $('trajectory-legend');
+    move(tl?.querySelector('.trajectory-legend-items'), legend);
+    move(tl?.querySelector('.legend-levels'), legend);
+    move(q('#widget > .legend-row'), legend);
+    move($('threat-key'), legend);
+    // нижня панель: чипи цілей + вкладки
+    move($('threat-counts'), peek);
+    const pl = pane('places');
+    move($('places'), pl);
+    move(q('.location-panel'), pl);
+    const ly = pane('layers');
+    move(q('.tool-grid'), ly);
+    move(tl, ly);
+    move(q('.sidebar > .controls'), ly);
+    move($('sound-note'), ly);
+    move(q('.map-info'), ly);
+    for (const n of document.querySelectorAll('#widget > .caption, #widget > #notice')) move(n, ly);
+    move(q('#sheet-content .sheet-grid'), pane('feed'));
+  }
+
+  function enter() {
+    if (active) return;
+    active = true;
+    moves = [];
+    if (!sheet) build(); else document.body.append(sheet);
+    const peek = sheet.querySelector('.m-peek');
+    desktop = WIDE.matches;
+    sheet.classList.toggle('is-wide', desktop);
+    if (desktop) placeDesktop(peek); else placeMobile(peek);
+    document.body.classList.add('m-layout');
+    syncTheme(sheet);
+    if (desktop && tab === 'overview') tab = 'layers';
     setTab(tab);
-    setState(WIDE.matches ? 'half' : 'peek', true);
+    setState('peek', true);
     measure();
     refreshMap();
   }
@@ -112,6 +207,8 @@
     moves = [];
     document.body.classList.remove('m-layout');
     sheet?.remove();
+    float?.remove();
+    legend?.remove();
     sheet?.style.removeProperty('height');
     refreshMap();
   }
@@ -146,9 +243,9 @@
     const peekH = sheet.querySelector('.m-panes').offsetTop + safeBottom();
     const top = (q('.app-header')?.getBoundingClientRect().bottom || 50) + 8;
     const full = Math.max(peekH + 80, window.innerHeight - top);
-    if (WIDE.matches) {
-      // комп’ютер: широка панель унизу, вміст розкладено колонками — без вертикальної прокрутки
-      const half = Math.min(full, peekH + Math.max(230, Math.min(330, Math.round(window.innerHeight * 0.34))));
+    if (desktop) {
+      // комп’ютер: широка панель над легендою, вміст розкладено колонками — без вертикальної прокрутки
+      const half = Math.min(full, peekH + Math.max(220, Math.min(300, Math.round(window.innerHeight * 0.3))));
       return { peek: peekH, half, full: half };
     }
     return { peek: peekH, half: Math.min(full, Math.max(peekH + 120, Math.round(window.innerHeight * 0.52))), full };
@@ -168,6 +265,7 @@
     if (instant) requestAnimationFrame(() => sheet.classList.remove('is-dragging'));
     sheet.querySelector('.m-grab').setAttribute('aria-expanded', String(next !== 'peek'));
     sheet.querySelector('.m-panes').inert = next === 'peek';
+    fitFloat();
   }
 
   /** Висоти верхньої панелі й згорнутої шторки — для відступів кнопок карти, банерів, панелі повтору. */
@@ -176,7 +274,25 @@
     const root = document.documentElement.style;
     root.setProperty('--m-top', Math.round(q('.app-header')?.getBoundingClientRect().bottom || 52) + 'px');
     root.setProperty('--m-peek', heights().peek + 'px');
+    root.setProperty('--m-legend', (desktop && legend ? legend.getBoundingClientRect().height : 0) + 'px');
+    root.setProperty('--m-float-w', (desktop && float ? Math.round(float.getBoundingClientRect().width) : 0) + 'px');
     if (!drag) sheet.style.height = heights()[state] + 'px';
+    fitFloat();
+  }
+
+  /** Картка «Обстановка» не повинна залазити під нижню панель: на низьких екранах ховаємо другорядне. */
+  function fitFloat() {
+    if (!desktop || !float || float.classList.contains('is-collapsed')) return;
+    const legendH = legend ? legend.getBoundingClientRect().height : 0;
+    const sheetH = drag ? sheet.getBoundingClientRect().height : heights()[state];
+    const top = float.getBoundingClientRect().top;
+    const avail = Math.max(120, window.innerHeight - legendH - 8 - sheetH - 10 - top);
+    float.style.maxHeight = avail + 'px';
+    float.classList.remove('is-compact', 'is-squeezed');
+    const head = float.querySelector('.mf-head'), body = float.querySelector('.mf-body');
+    const need = () => head.offsetHeight + body.scrollHeight + 30;      // відступи картки + проміжок
+    if (need() > avail) float.classList.add('is-compact');
+    if (need() > avail) float.classList.add('is-squeezed');
   }
 
   // ---------- перетягування шторки ----------
@@ -254,7 +370,7 @@
   window.addEventListener('resize', remeasure);
   window.visualViewport?.addEventListener('resize', remeasure);
   MQ.addEventListener ? MQ.addEventListener('change', apply) : MQ.addListener(apply);
-  WIDE.addEventListener?.('change', () => { if (active) { setState(WIDE.matches ? 'half' : 'peek', true); measure(); refreshMap(); } });
+  WIDE.addEventListener?.('change', () => { if (active) { leave(); enter(); } });
   apply();
   if (window.ResizeObserver && sheet) new ResizeObserver(remeasure).observe(sheet.querySelector('.m-peek'));
   if (window.ResizeObserver) { const h = q('.app-header'); if (h) new ResizeObserver(remeasure).observe(h); }

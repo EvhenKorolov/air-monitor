@@ -1069,34 +1069,113 @@ body.m-layout{padding:0;height:100dvh;overflow:hidden;overscroll-behavior:none}
 .m-pane .sheet-card .feed{max-height:none;overflow:visible}
 
 
-/* комп’ютер: широка панель унизу на всю ширину; статус і вкладки — в один рядок,
-   вміст вкладки розкладається колонками (без вертикальної прокрутки) */
+/* ===== комп’ютер (≥ 800 px): картка «Обстановка» зліва зверху, легенда внизу, над нею — панель вкладок ===== */
 @media(min-width:800px){
-#m-sheet{left:12px;right:12px;width:auto;bottom:12px;border-radius:18px;border-bottom:1px solid rgba(255,255,255,.16);
+.m-layout .app-header{left:12px;right:12px;top:10px;padding:6px 8px 6px 16px}
+.m-layout .app-header .brand{font-size:17px}
+.m-layout .app-header .sub{display:block;font-size:10.5px}
+
+/* --- картка «Обстановка» --- */
+#m-float{position:fixed;z-index:1400;top:calc(var(--m-top,56px) + 10px);left:12px;width:350px;display:flex;flex-direction:column;gap:8px;padding:10px 12px 12px;
+ overflow:hidden;border-radius:18px;color:#f4f6fa;
+ background:linear-gradient(145deg,rgba(255,255,255,.10),rgba(255,255,255,.02)),rgba(14,20,31,.86);border:1px solid rgba(255,255,255,.15);
+ -webkit-backdrop-filter:blur(18px) saturate(160%);backdrop-filter:blur(18px) saturate(160%);box-shadow:0 10px 28px rgba(0,0,0,.4)}
+.mf-head{display:flex;align-items:center;gap:8px}
+.mf-status{flex:1;min-width:0;cursor:default}
+#m-float.is-collapsed .mf-status{cursor:pointer}
+.mf-status > .header{margin:0;display:flex;align-items:center;justify-content:space-between;gap:8px}
+.mf-status > .header .status{flex-wrap:nowrap;min-width:0}
+.mf-status > .header .title{font-size:14px;line-height:1.2}
+.mf-status > .header .badge{flex:none;font-size:10px;padding:4px 8px}
+.mf-toggle{flex:none;width:28px;height:28px;padding:0;display:grid;place-items:center;border-radius:9px}
+.mf-toggle svg{transition:transform .2s}
+#m-float.is-collapsed .mf-toggle svg{transform:rotate(180deg)}
+#m-float.is-collapsed .mf-body{display:none}
+#m-float.is-compact .mf-foot,#m-float.is-compact #region-summary,#m-float.is-compact .threat .caption,#m-float.is-compact #area-reasons{display:none}
+#m-float.is-squeezed .threat,#m-float.is-squeezed .public-advisories{display:none}
+.mf-body{display:flex;flex-direction:column;gap:8px;min-height:0;overflow:hidden}
+.mf-main{display:flex;flex-direction:column;gap:6px}
+.mf-main > *{margin:0!important}
+#m-float .region-controls{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+#m-float .region-controls select{padding:6px 8px;font-size:12.5px;border-radius:10px;min-width:0}
+#m-float .region-controls select#region{grid-column:1/-1}
+#m-float .region-controls select[hidden]{display:none}
+#m-float .threat{padding:8px 10px;border-radius:13px}
+#m-float .threat .icon-wrap{width:40px;height:40px;min-width:40px}
+#m-float .threat .icon{font-size:21px}
+#m-float .threat-text{font-size:14px}
+#m-float .threat .caption{font-size:10.5px;line-height:1.35}
+#m-float .public-advisories,#m-float .area-reasons{border-radius:12px;padding:7px 9px}
+#m-float .region-summary{font-size:10.5px;line-height:1.4;padding:6px 9px}
+.mf-time{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:6px}
+.mf-time .timer{margin:0;padding:7px 10px;border-radius:13px;display:flex;align-items:center;justify-content:space-between;gap:6px}
+.mf-time .timer .value{font-size:19px}
+.mf-time .timer-label{font-size:10.5px}
+.mf-time .stats{gap:6px}
+.mf-time .stat{padding:6px 8px;border-radius:12px}
+.mf-time .stat .caption{font-size:9.5px}
+.mf-time .stat strong{font-size:17px;margin-top:1px}
+.mf-foot{display:flex;flex-direction:column;gap:3px}
+.mf-foot .notice{font-size:10px;line-height:1.4;margin:0}
+
+/* --- легенда внизу --- */
+#m-legend{position:fixed;z-index:1900;left:0;right:0;bottom:0;display:flex;flex-wrap:wrap;align-items:center;gap:4px 0;
+ padding:6px 14px calc(6px + env(safe-area-inset-bottom,0px));font-size:11px;color:#c7d2e0;
+ background:rgba(9,13,21,.92);border-top:1px solid rgba(255,255,255,.1);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
+#m-legend > *{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;margin:0!important;padding:0 14px;border-left:1px solid rgba(255,255,255,.1);background:none;border-radius:0}
+#m-legend > :first-child{border-left:0;padding-left:0}
+#m-legend .trajectory-legend-item,#m-legend .legend-levels span{font-size:11px;gap:5px;white-space:nowrap}
+#m-legend .legend-levels i{width:9px;height:9px;border-radius:2px}
+#m-legend #threat-key{gap:3px 10px}
+#m-legend #threat-key *{font-size:10.5px}
+#m-legend .legend-row .legend-item{font-size:10.5px;padding:2px 7px}
+
+/* --- панель вкладок над легендою --- */
+#m-sheet{left:12px;right:12px;width:auto;bottom:calc(var(--m-legend,40px) + 8px);border-radius:18px;border-bottom:1px solid rgba(255,255,255,.16);
  display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto auto minmax(0,1fr);grid-template-areas:"grab grab" "peek tabs" "panes panes"}
-.m-grab{grid-area:grab;height:16px;cursor:ns-resize}
-.m-peek{grid-area:peek;display:flex;align-items:center;gap:12px;padding:0 14px 8px;min-width:0}
-.m-peek > .header{flex:0 1 auto;min-width:0}
+#m-sheet.is-wide .m-tabs button[data-tab="overview"]{display:none}
+.m-grab{grid-area:grab;height:14px;cursor:ns-resize}
+.m-peek{grid-area:peek;display:flex;align-items:center;gap:12px;padding:0 14px 8px;min-width:0;min-height:38px}
 .m-peek .threat-counts{flex:1 1 auto;min-width:0;padding:4px 8px}
 .m-tabs{grid-area:tabs;display:flex;gap:4px;border-top:0;padding:0 10px 8px;align-self:center}
 .m-tabs button{flex-direction:row;gap:6px;padding:7px 12px;font-size:12.5px}
 .m-tabs button svg{width:17px;height:17px}
 .m-panes{grid-area:panes}
-.m-pane{display:block;height:100%;overflow-x:auto;overflow-y:hidden;padding:10px 14px 12px;columns:270px;column-gap:14px;column-fill:auto;scrollbar-width:thin}
+.m-pane{height:100%;overflow:hidden;padding:10px 14px 12px;display:grid;gap:12px;align-items:start;align-content:start;scrollbar-width:thin}
 .m-pane[hidden]{display:none}
-.m-pane > *{break-inside:avoid;margin:0 0 10px!important}
-.m-pane > #trajectory-legend{break-inside:auto}
-.m-pane[data-pane="feed"]{columns:auto}
-.m-pane[data-pane="feed"] .sheet-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));height:100%;margin:0!important}
+.m-pane > *{margin:0!important;min-width:0}
+/* Шари: інструменти · фільтри траєкторій · звук · межі й примітки */
+.m-pane[data-pane="layers"]{grid-template-columns:minmax(230px,1fr) minmax(320px,1.5fr) minmax(220px,1fr) minmax(220px,1fr);grid-auto-flow:row dense}
+.m-pane[data-pane="layers"] > .tool-grid{grid-column:1;grid-row:1 / span 4}
+.m-pane[data-pane="layers"] > #trajectory-legend{grid-column:2;grid-row:1 / span 4;padding:10px 12px}
+.m-pane[data-pane="layers"] > .controls{grid-column:3;grid-row:1}
+.m-pane[data-pane="layers"] > #sound-note{grid-column:3;grid-row:2;font-size:10.5px}
+.m-pane[data-pane="layers"] > .map-info{grid-column:3;grid-row:3;border-radius:12px;padding:6px 8px;display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:11px}
+.m-pane[data-pane="layers"] > .caption,.m-pane[data-pane="layers"] > #notice{grid-column:4;font-size:10.5px;line-height:1.45}
+.m-pane[data-pane="layers"] .trajectory-filter-row{margin-top:6px}
+.m-pane[data-pane="layers"] .impact-note{font-size:10px;margin:6px 0 0}
+.m-pane[data-pane="layers"] #sound{width:100%;padding:9px 12px;font-size:13px}
+/* Місця: список місць · геопозиція й укриття */
+.m-pane[data-pane="places"]{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.m-pane[data-pane="places"] .location-panel{border-radius:14px;border:1px solid rgba(255,255,255,.1);padding:8px 10px;max-height:100%;overflow:hidden}
+.m-pane[data-pane="places"] .places{max-height:100%;overflow:hidden}
+/* Стрічка: райони · оголошення (довгий список гортається всередині своєї картки) */
+.m-pane[data-pane="feed"]{display:block}
+.m-pane[data-pane="feed"] .sheet-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;height:100%}
 .m-pane[data-pane="feed"] .sheet-card.threat{overflow:hidden;min-height:0}
 .m-pane[data-pane="feed"] .sheet-card .feed{overflow-y:auto;scrollbar-width:thin}
-.m-pane .region-controls{grid-template-columns:1fr}
-.m-layout .app-header{left:12px;right:12px;top:10px;padding:6px 8px 6px 16px}
-.m-layout .app-header .brand{font-size:17px}
-.m-layout .app-header .sub{display:block;font-size:10.5px}
-.m-layout .leaflet-bottom{bottom:var(--m-peek,80px)}
-.m-layout .replay-bar,.m-layout .archive-banner{left:14px;right:14px;bottom:calc(var(--m-peek,80px) + 20px)}
-.m-layout .proximity-banner{left:auto;right:14px;width:min(460px,calc(100% - 120px));top:calc(var(--m-top,56px) + 54px)}
+
+.m-layout .leaflet-top.leaflet-left{left:calc(var(--m-float-w,0px) + 14px)}
+.m-layout .leaflet-bottom{bottom:calc(var(--m-peek,70px) + var(--m-legend,40px) + 8px)}
+.m-layout .replay-bar,.m-layout .archive-banner{left:calc(var(--m-float-w,0px) + 26px);right:14px;bottom:calc(var(--m-peek,70px) + var(--m-legend,40px) + 18px)}
+.m-layout .proximity-banner{left:auto;right:14px;width:min(460px,calc(100% - var(--m-float-w,0px) - 160px));top:calc(var(--m-top,56px) + 54px)}
+}
+@media(min-width:800px) and (max-width:1180px){
+.m-pane[data-pane="layers"]{grid-template-columns:minmax(190px,.9fr) minmax(300px,1.6fr) minmax(200px,1fr)}
+.m-pane[data-pane="layers"] > .caption,.m-pane[data-pane="layers"] > #notice{display:none}
+.m-pane[data-pane="layers"] .impact-note{display:none}
+.m-pane[data-pane="layers"] .tool-grid button{padding:6px 8px;font-size:11.5px}
+#m-float{width:300px}
 }
 /* телефон: прокрутка вмісту лишається (жестом), але без смуги прокрутки */
 @media(max-width:799px){.m-pane{scrollbar-width:none}.m-pane::-webkit-scrollbar{display:none}}
