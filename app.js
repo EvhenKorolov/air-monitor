@@ -19,7 +19,7 @@ if(window.ResizeObserver)new ResizeObserver(()=>map.invalidateSize()).observe($(
 const TYPES = {
  mixed:{label:'Кілька типів загроз',icon:'mixed',theme:'red',color:'#ff4545',anim:'alert',short:'МІКС'},
  general:{label:'Повітряна тривога',icon:'general',theme:'red',color:'#ff4545',anim:'siren',short:'ЦІЛЬ',mapColor:'#f87171'},
- drone:{label:'Ударний БпЛА (Shahed)',icon:'drone',theme:'orange',color:'#ff9638',anim:'drone',short:'ШАХЕД'},
+ drone:{label:'Ударний БпЛА',icon:'drone',theme:'orange',color:'#ff9638',anim:'drone',short:'БПЛА'},
  jet_uav:{label:'Реактивний БпЛА',icon:'jet_uav',theme:'red',color:'#ff5a36',anim:'missile',short:'РЕАКТ'},
  molniya:{label:'БпЛА «Молнія»',icon:'molniya',theme:'orange',color:'#ffb020',anim:'drone',short:'МОЛНІЯ'},
  banderol:{label:'Ракета-дрон «Бандероль»',icon:'banderol',theme:'red',color:'#ff4545',anim:'missile',short:'БАНД',mapColor:'#e85dff'},

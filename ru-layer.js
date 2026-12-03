@@ -120,6 +120,7 @@ class RussiaLayer {
           status: r.status === 'active' ? 'active' : 'ended',
           level: ['red', 'yellow', 'green'].includes(r.level) ? r.level : 'green',
           types: Array.isArray(r.threat_types) ? r.threat_types.filter(t => typeof t === 'string').slice(0, 4) : [],
+          models: Array.isArray(r.models) ? r.models.filter(m => typeof m === 'string' && /^[a-z0-9]{2,16}$/.test(m)).slice(0, 4) : [],
           started: Number(r.started_at_ms), updated: Number(r.updated_at_ms), ended: Number(r.ended_at_ms),
           label: typeof r.label === 'string' ? r.label.slice(0, 60) : name,
           sources: Array.isArray(r.sources) ? r.sources.filter(s => typeof s === 'string').slice(0, 4) : [],
@@ -156,7 +157,10 @@ class RussiaLayer {
 
   regionTip(name, r, now) {
     const st = r ? RU_LEVEL_STYLE[r.status === 'active' ? r.level : 'green'] : RU_LEVEL_STYLE.none;
-    const kinds = r && r.types.length ? r.types.map(t => (this.types[t] || {}).label || t).join(', ') : '';
+    // над Росією — українські засоби: модель, якщо її названо в повідомленнях, інакше загальна назва (без «Shahed»)
+    const ruName = t => (typeof TRAJ_RU_NAMES !== 'undefined' && TRAJ_RU_NAMES[t]) ? TRAJ_RU_NAMES[t].label : ((this.types[t] || {}).label || t);
+    const named = r && r.models && typeof TRAJ_RU_MODELS !== 'undefined' ? r.models.map(m => TRAJ_RU_MODELS[m] && TRAJ_RU_MODELS[m].label).filter(Boolean) : [];
+    const kinds = named.length ? named.join(', ') : (r && r.types.length ? r.types.map(ruName).join(', ') : '');
     const rows = r ? [
       r.status === 'active'
         ? [['clock', 'з ' + trajClock(r.started)], ['timer', trajDuration(now - r.started)]]

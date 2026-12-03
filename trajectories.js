@@ -38,9 +38,17 @@ const IMPACT_ZONES = {
 const TRAJ_RU_COLOR = '#60a5fa';
 // над Росією летять українські засоби — власні піктограми й назви замість «Шахед»
 const TRAJ_RU_NAMES = {
-  drone: { label: 'Далекобійний БпЛА (FP-1 / «Лютий»)', short: 'БПЛА', icon: 'ua_fp1' },
-  jet_uav: { label: 'Реактивний ракето-дрон («Барс» / «Пекло»)', short: 'РЕАКТ', icon: 'ua_bars' },
-  missile: { label: 'Крилата ракета («Нептун» / «Фламінго»)', short: 'РАКЕТА', icon: 'ua_neptune' },
+  // тип не названо в повідомленні — без припущень про модель
+  drone: { label: 'Ударний БпЛА', short: 'БПЛА', icon: 'ua_fp1' },
+  jet_uav: { label: 'Реактивний БпЛА', short: 'РЕАКТ', icon: 'ua_bars' },
+  missile: { label: 'Ракета', short: 'РАКЕТА', icon: 'ua_neptune' },
+};
+// модель ударного БпЛА противника, якщо канал її назвав (бекенд: model_key) — підпис і бейдж
+const TRAJ_UA_MODELS = {
+  shahed: { label: 'Ударний БпЛА «Шахед»', short: 'ШАХЕД' },
+  gerbera: { label: 'БпЛА-імітатор «Гербера»', short: 'ГЕРБЕРА' },
+  garpiya: { label: 'Ударний БпЛА «Гарпія»', short: 'ГАРПІЯ' },
+  italmas: { label: 'Ударний БпЛА «Італмас»', short: 'ІТАЛМАС' },
 };
 // модель з повідомлення (бекенд: model_key) → піктограма й підпис
 const TRAJ_RU_MODELS = {
@@ -311,6 +319,7 @@ class TrajectoryLayer {
     const v = this.types[type] || this.types.general;
     // цілі над Росією (шар «Росія») — свій синій колір, щоб не плутати із загрозами для України
     if (it && it.ru) return { ...v, ...(TRAJ_RU_NAMES[type] || TRAJ_RU_NAMES.drone), ...(TRAJ_RU_MODELS[it.modelKey] || {}), color: TRAJ_RU_COLOR };
+    if (it && type === 'drone' && TRAJ_UA_MODELS[it.modelKey]) return { ...v, ...TRAJ_UA_MODELS[it.modelKey], color: v.mapColor || v.color };
     return { ...v, color: v.mapColor || v.color };
   }
 
