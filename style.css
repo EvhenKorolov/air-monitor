@@ -1004,3 +1004,68 @@ html[data-theme="night"] button,html[data-theme="night"] select{background:#ffff
 html[data-theme="night"] .sub,html[data-theme="night"] .notice,html[data-theme="night"] .caption{color:#8492a6}
 html[data-theme="night"] .am-modal-card{background:linear-gradient(145deg,#161c26f5,#06080cf9 65%)}
 @media(max-width:520px){.am-bar-row{grid-template-columns:1fr auto;row-gap:3px}.am-bar-track{grid-column:1/-1;grid-row:2}.am-bar-label{grid-column:1}.am-bar-value{grid-column:2;grid-row:1}}
+
+/* ===== v45: мобільний макет «карта на весь екран» (mobile-layout.js) ===== */
+@media(max-width:799px){
+body.m-layout{padding:0;height:100dvh;overflow:hidden;overscroll-behavior:none}
+.m-layout #widget{padding:0;min-height:0;max-width:none;border:0;border-radius:0;background:none;box-shadow:none;gap:0;-webkit-backdrop-filter:none!important;backdrop-filter:none!important;transform:none;filter:none;animation:none}
+.m-layout #widget:after,.m-layout #widget:before{display:none}
+.m-layout .sidebar,.m-layout .details-sheet{display:none!important}
+.m-layout .dashboard{display:block}
+.m-layout .mapwrap{position:fixed;inset:0;z-index:0;border:0;border-radius:0;min-height:0;background:#142030}
+.m-layout #map{height:100%!important;min-height:0!important}
+.m-layout .app-header{position:fixed;z-index:1500;top:calc(var(--safe-top,0px) + 6px);left:8px;right:8px;margin:0;padding:5px 6px 5px 12px;border-radius:16px;
+ background:linear-gradient(140deg,rgba(255,255,255,.12),rgba(255,255,255,.03)),rgba(12,18,30,.72);border:1px solid rgba(255,255,255,.16);
+ -webkit-backdrop-filter:blur(14px) saturate(160%);backdrop-filter:blur(14px) saturate(160%);box-shadow:0 6px 20px rgba(0,0,0,.35)}
+.m-layout .app-header .brand{font-size:15px;letter-spacing:-.4px;line-height:1.1}
+.m-layout .app-header .sub{display:none}
+.m-layout .header-actions{gap:4px}
+.m-layout .header-actions .badge{font-size:9px;padding:4px 6px}
+.m-layout .header-actions .icon-button{width:34px;height:34px;flex-basis:34px;border-radius:10px}
+.m-layout .header-actions .icon-button svg{width:17px;height:17px}
+.m-layout .leaflet-top{top:calc(var(--m-top,56px) + 2px)}
+.m-layout .leaflet-bottom{bottom:var(--m-peek,120px)}
+.m-layout .replay-bar,.m-layout .archive-banner{bottom:calc(var(--m-peek,120px) + 8px)}
+.m-layout .proximity-banner{top:calc(var(--m-top,56px) + 50px);left:56px;right:8px;width:auto;transform:none;padding:8px 10px;font-size:12px}
+.m-layout .proximity-banner b{font-size:13px}.m-layout .proximity-banner small{display:none}
+.m-layout .m-grab,.m-layout .m-peek{-webkit-touch-callout:none}
+.m-layout .leaflet-control-attribution{font-size:9px;opacity:.75}
+
+#m-sheet{position:fixed;z-index:2000;left:0;right:0;bottom:0;display:flex;flex-direction:column;height:150px;max-height:calc(100dvh - var(--m-top,56px) - 6px);
+ padding-bottom:env(safe-area-inset-bottom,0px);border-radius:20px 20px 0 0;color:#f4f6fa;
+ background:linear-gradient(145deg,rgba(48,58,73,.93),rgba(18,25,35,.97) 65%);border:1px solid rgba(255,255,255,.16);border-bottom:0;
+ -webkit-backdrop-filter:blur(22px) saturate(160%);backdrop-filter:blur(22px) saturate(160%);box-shadow:0 -10px 30px rgba(0,0,0,.45);
+ transition:height .28s cubic-bezier(.2,.8,.2,1)}
+#m-sheet.is-dragging{transition:none}
+.m-grab{flex:none;height:20px;display:grid;place-items:center;touch-action:none;cursor:grab}
+.m-grab span{width:40px;height:5px;border-radius:99px;background:rgba(176,188,203,.55)}
+.m-peek{flex:none;padding:0 12px 6px;display:grid;gap:6px;touch-action:none;user-select:none;-webkit-user-select:none}
+.m-peek > .header{margin:0;display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:30px}
+.m-peek > .header .status{flex-wrap:nowrap;min-width:0}
+.m-peek > .header .title{font-size:14px;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.m-peek > .header .badge{flex:none;font-size:10px;padding:5px 8px}
+.m-peek .threat-counts{margin:0;padding:6px 8px;border-radius:12px}
+.m-peek .threat-counts-head{display:none}
+.m-peek .threat-counts-list{display:flex;flex-wrap:nowrap;overflow-x:auto;gap:6px;touch-action:pan-x;scrollbar-width:none}
+.m-peek .threat-counts-list::-webkit-scrollbar{display:none}
+.m-peek .threat-count-chip{flex:none}
+.m-tabs{flex:none;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:2px;padding:2px 6px 4px;border-top:1px solid rgba(255,255,255,.09)}
+.m-tabs button{display:flex;flex-direction:column;align-items:center;gap:2px;padding:5px 2px;border:0;border-radius:10px;background:none;color:#9fb0c6;font-size:10.5px;font-weight:600}
+.m-tabs button svg{width:19px;height:19px}
+.m-tabs button[aria-selected="true"]{color:#7dd3fc;background:rgba(56,189,248,.12)}
+.m-panes{flex:1;min-height:0;overflow:hidden;border-top:1px solid rgba(255,255,255,.07)}
+#m-sheet[data-state="peek"] .m-panes{visibility:hidden}
+#m-sheet.is-dragging .m-panes{visibility:visible}
+.m-pane{height:100%;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:10px 12px 18px;display:flex;flex-direction:column;gap:9px}
+.m-pane[hidden]{display:none}
+.m-pane > *{flex:none;margin:0}
+.m-pane .region-controls{display:grid;grid-template-columns:1fr;gap:6px}
+.m-pane .region-controls select{padding:8px 10px;font-size:13px}
+.m-pane .public-advisories{border-radius:12px;border:1px solid rgba(255,255,255,.1)}
+.m-pane .location-panel{border-radius:14px;border:1px solid rgba(255,255,255,.1);padding:8px 10px}
+.m-pane .trajectory-legend-panel{margin:0;border-radius:14px}
+.m-pane .map-info{border-radius:12px;padding:6px 8px}
+.m-pane .sheet-grid{display:grid;grid-template-columns:1fr;gap:8px;height:auto}
+.m-pane .sheet-card.threat{overflow:visible}
+.m-pane .sheet-card .feed{max-height:none;overflow:visible}
+}
