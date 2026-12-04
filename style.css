@@ -1254,3 +1254,40 @@ body.is-card{background:radial-gradient(120% 80% at 20% 0%,color-mix(in srgb,var
 .cc-map{position:relative;height:420px;margin-top:10px;border-radius:12px;overflow:hidden;border:1px solid rgba(255,255,255,.14);box-shadow:inset 0 0 0 1px rgba(0,0,0,.35)}
 .is-card .cc-map .mapwrap{position:absolute!important;inset:0!important}
 .is-card #map{height:100%!important}
+
+/* ── Game Mode (game.js) ── */
+body.game-on .leaflet-overlay-pane,body.game-on .leaflet-marker-pane,body.game-on .leaflet-tooltip-pane,body.game-on .leaflet-popup-pane,body.game-on .leaflet-shadow-pane{visibility:hidden}
+body.game-on .details-sheet,body.game-on #m-float,body.game-on #m-legend,body.game-on #m-sheet,body.game-on .m-sheet,body.game-on .leaflet-control-container,body.game-on .leaflet-top,body.game-on .leaflet-bottom{visibility:hidden}
+.am-game{position:fixed;inset:0;z-index:5000;outline:none;font-family:inherit;color:#e2e8f0;user-select:none;-webkit-user-select:none;touch-action:none}
+.am-game .g-canvas{position:absolute;inset:0;cursor:crosshair}
+.am-game .glass-tip{background:rgba(14,18,28,.78);backdrop-filter:blur(14px) saturate(140%);-webkit-backdrop-filter:blur(14px) saturate(140%);border:1px solid rgba(255,255,255,.12);border-radius:14px;box-shadow:0 10px 30px rgba(0,0,0,.45)}
+.am-game .g-top{position:absolute;top:max(10px,env(safe-area-inset-top));left:10px;right:10px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:8px 12px}
+.am-game .g-title{font-weight:600;white-space:nowrap}
+.am-game .g-stats{display:flex;gap:12px;flex-wrap:wrap;font-size:13px;color:#cbd5e1;flex:1}
+.am-game .g-stats b{color:#fff}
+.am-game .g-actions{display:flex;gap:6px}
+.am-game button{font:inherit;color:#e2e8f0;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.14);border-radius:10px;padding:6px 10px;cursor:pointer}
+.am-game button:hover:not(:disabled){background:rgba(125,211,252,.16);border-color:rgba(125,211,252,.5)}
+.am-game button:disabled{opacity:.45;cursor:not-allowed}
+.am-game .g-bar{position:absolute;left:8px;right:8px;bottom:max(8px,env(safe-area-inset-bottom));display:flex;gap:6px;overflow-x:auto;padding:6px;background:rgba(14,18,28,.72);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border:1px solid rgba(255,255,255,.1);border-radius:14px;scrollbar-width:none}
+.am-game .g-w{flex:0 0 auto;display:flex;flex-direction:column;align-items:center;min-width:86px;padding:6px 8px;gap:2px}
+.am-game .g-w.is-on{border-color:#38bdf8;box-shadow:0 0 0 1px #38bdf8,0 0 16px rgba(56,189,248,.45);background:rgba(56,189,248,.14)}
+.am-game .g-w.is-locked{opacity:.55}
+.am-game .g-wi{font-size:20px;line-height:1}
+.am-game .g-wn{font-size:11px;white-space:nowrap}
+.am-game .g-wa{font-size:11px;color:#fde68a;font-variant-numeric:tabular-nums}
+.am-game .g-toast{position:absolute;left:50%;top:78px;transform:translateX(-50%);max-width:min(92vw,520px);text-align:center;padding:8px 14px;border-radius:12px;background:rgba(14,18,28,.85);border:1px solid rgba(255,255,255,.14);font-size:13px;pointer-events:none}
+.am-game .g-panel{position:absolute;inset:0;display:grid;place-items:center;background:rgba(4,7,12,.45);padding:16px}
+.am-game .g-panel[hidden],.am-game .g-toast[hidden]{display:none}
+.am-game .g-card{width:min(520px,100%);max-height:86vh;overflow:auto;padding:18px 18px 14px}
+.am-game .g-card h3{margin:0 0 8px;font-size:18px}
+.am-game .g-card p{margin:6px 0;font-size:14px;line-height:1.45;color:#cbd5e1}
+.am-game .g-note{font-size:12.5px;color:#94a3b8}
+.am-game .g-btns{display:flex;gap:8px;justify-content:flex-end;margin-top:12px;flex-wrap:wrap}
+.am-game .g-btns button:last-child{background:rgba(56,189,248,.2);border-color:#38bdf8}
+.am-game .g-shop{display:flex;flex-direction:column;gap:6px;margin-top:6px}
+.am-game .g-shop-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:7px 10px;border-radius:10px;background:rgba(255,255,255,.04)}
+.am-game .g-shop-row span{display:flex;flex-direction:column;font-size:14px}
+.am-game .g-shop-row small{font-size:11.5px;color:#94a3b8}
+.am-game .g-shop-row button{white-space:nowrap}
+@media (max-width:600px){.am-game .g-stats{font-size:12px;gap:8px}.am-game .g-title{font-size:13px}.am-game .g-w{min-width:74px}}

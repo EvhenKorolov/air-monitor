@@ -544,6 +544,13 @@ if(typeof AreaFilter==='function'){
  areaFilter=new AreaFilter({storage,regions,label:name,boundaries:()=>boundaryMap,selected:()=>selected(),
   onChange:()=>{if(replayMode&&replay?.active){replay.seek(replay.t);}else{renderTrajectories();renderImpacts();}}});
  areaFilter.bindButton($('area-filter-toggle'));areaFilter.bindPill($('area-filter-pill'));
+ /* Game Mode — аркада-симуляція над вибраною областю (game.js); реальні шари на час гри ховаються */
+ if(window.AirDefenseGame&&map&&$('game-toggle')){
+  const game=new AirDefenseGame({map,selected:()=>selected(),boundaries:()=>boundaryMap,label:name,
+   onClose:()=>{try{render();}catch{}}});
+  window.amGame=game;
+  $('game-toggle').onclick=()=>{try{if(window.innerWidth<800)window.amMobileSheet?.setState('peek');}catch{}game.open();};
+ }else if($('game-toggle'))$('game-toggle').hidden=true;
  // межі областей вантажаться асинхронно — після них перемальовуємо з точним фільтром
  map?.on('civilboundariesloaded',()=>{areaFilter.cache.clear();areaFilter.boxes=null;if(areaFilter.active){renderTrajectories();renderImpacts();}});
 }
