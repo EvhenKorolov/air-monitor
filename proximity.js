@@ -7,6 +7,7 @@ const PROX_KEY = 'am-proximity';
 const PROX_RADIUS_KEY = 'am-proximity-km';
 const PROX_IMPACT_WINDOW_MS = 10 * 60 * 1000;
 const PROX_REARM_MS = 10 * 60 * 1000;
+const PROX_POS_KEY = 'am-prox-pos';         // куди користувач пересунув банер (частки ширини/висоти карти)
 
 function proxDistanceKm(a, b) {
   const R = 6371, rad = Math.PI / 180;
@@ -33,6 +34,9 @@ class ProximityGuard {
     this.circle = null;
     this.badge = null;
     this.banner = document.getElementById('proximity-banner');
+    this.dismissed = new Set();  // id загроз, банер яких користувач закрив; нова загроза — банер знову
+    this.current = [];
+    this.setupBanner();
     map.on('ownlocation', e => { this.fix = { lat: e.lat, lon: e.lon }; this.check(); });
     map.on('ownlocationlost', () => { this.fix = null; this.clearDraw(); this.setBanner(null); });
     this.bindControls();
@@ -58,7 +62,96 @@ class ProximityGuard {
         this.check();
       };
     }
-    if (this.banner) this.banner.onclick = () => { const t = this.threats[0] || this.approach; if (t) this.onFocus(t); };
+  }
+
+  /** Банер: тіло (клік — показати ціль), ручка для перетягування, ✕ — закрити до появи нової загрози. */
+  setupBanner() {
+    const el = this.banner;
+    if (!el) return;
+    el.replaceChildren();
+    const grip = document.createElement('span');
+    grip.className = 'pb-grip'; grip.title = 'Перетягніть банер · подвійний клік — на місце'; grip.setAttribute('aria-hidden', 'true');
+    grip.textContent = '⠿';
+    this.bannerBody = document.createElement('div');
+    this.bannerBody.className = 'pb-body';
+    const close = document.createElement('button');
+    close.type = 'button'; close.className = 'pb-close'; close.textContent = '✕';
+    close.setAttribute('aria-label', 'Закрити сповіщення (з’явиться знову при новій загрозі)');
+    close.title = 'Закрити — з’явиться знову при новій загрозі';
+    close.addEventListener('click', e => { e.stopPropagation(); this.dismiss(); });
+    el.append(grip, this.bannerBody, close);
+    grip.addEventListener('dblclick', e => { e.stopPropagation(); this.resetBannerPos(); });
+
+    // перетягування: тягнути можна за весь банер; зсув менше 6 px — це клік (показати ціль на карті)
+    let drag = null;
+    el.addEventListener('pointerdown', e => {
+      if (e.button !== 0 || e.target.closest('.pb-close')) return;
+      const r = el.getBoundingClientRect();
+      drag = { id: e.pointerId, x: e.clientX, y: e.clientY, dx: e.clientX - r.left, dy: e.clientY - r.top, moved: false };
+    });
+    el.addEventListener('pointermove', e => {
+      if (!drag || e.pointerId !== drag.id) return;
+      if (!drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 6) return;
+      if (!drag.moved) { drag.moved = true; try { el.setPointerCapture(e.pointerId); } catch { /* */ } el.classList.add('is-dragging'); }
+      const host = el.offsetParent || el.parentElement, hr = host.getBoundingClientRect();
+      this.placeBanner(e.clientX - drag.dx - hr.left, e.clientY - drag.dy - hr.top);
+      e.preventDefault();
+    });
+    const end = e => {
+      if (!drag || e.pointerId !== drag.id) return;
+      const moved = drag.moved;
+      drag = null;
+      el.classList.remove('is-dragging');
+      if (moved) { this.saveBannerPos(); el.dataset.justDragged = '1'; setTimeout(() => delete el.dataset.justDragged, 0); }
+    };
+    el.addEventListener('pointerup', end);
+    el.addEventListener('pointercancel', end);
+    el.addEventListener('click', () => {
+      if (el.dataset.justDragged) return;
+      const t = this.threats[0] || this.approach;
+      if (t) this.onFocus(t);
+    });
+    window.addEventListener('resize', () => this.applyBannerPos());
+  }
+
+  placeBanner(x, y) {
+    const el = this.banner, host = el.offsetParent || el.parentElement;
+    if (!host) return;
+    const maxX = Math.max(0, host.clientWidth - el.offsetWidth), maxY = Math.max(0, host.clientHeight - el.offsetHeight);
+    x = Math.min(Math.max(0, x), maxX); y = Math.min(Math.max(0, y), maxY);
+    Object.assign(el.style, { left: x + 'px', top: y + 'px', right: 'auto', transform: 'none' });
+    el.classList.add('is-moved');
+    this.bannerPos = { fx: maxX ? x / maxX : 0, fy: maxY ? y / maxY : 0 };
+  }
+
+  saveBannerPos() {
+    try { window.localStorage?.setItem(PROX_POS_KEY, JSON.stringify(this.bannerPos)); } catch { /* */ }
+  }
+
+  /** Відновити збережене положення (у частках — щоб пасувало й після повороту екрана). */
+  applyBannerPos() {
+    const el = this.banner;
+    if (!el || el.hidden) return;
+    let pos = this.bannerPos;
+    if (!pos) { try { pos = JSON.parse(window.localStorage?.getItem(PROX_POS_KEY) || 'null'); } catch { pos = null; } }
+    if (!pos || !Number.isFinite(pos.fx) || !Number.isFinite(pos.fy)) return;
+    const host = el.offsetParent || el.parentElement;
+    if (!host) return;
+    this.placeBanner(pos.fx * Math.max(0, host.clientWidth - el.offsetWidth), pos.fy * Math.max(0, host.clientHeight - el.offsetHeight));
+  }
+
+  resetBannerPos() {
+    const el = this.banner;
+    this.bannerPos = null;
+    try { window.localStorage?.removeItem(PROX_POS_KEY); } catch { /* */ }
+    for (const k of ['left', 'top', 'right', 'transform']) el.style[k] = '';
+    el.classList.remove('is-moved');
+  }
+
+  /** ✕: сховати банер для поточних загроз; нова ціль або новий вибух поруч покаже його знову. */
+  dismiss() {
+    for (const id of this.current) this.dismissed.add(id);
+    if (this.banner) this.banner.hidden = true;
   }
 
   /** Нові дані API: цілі (лише над Україною) і вибухи/влучання. */
@@ -145,11 +238,22 @@ class ProximityGuard {
   setBanner(c, n = 0) {
     const el = this.banner;
     if (!el) return;
-    if (!c) { el.hidden = true; return; }
+    const ids = [...this.threats.map(t => t.id), ...(this.approach ? [this.approach.id] : [])];
+    // закриті загрози, яких уже немає, забуваємо — якщо повернуться, банер знову з'явиться
+    for (const id of this.dismissed) if (!ids.includes(id)) this.dismissed.delete(id);
+    this.current = ids;
+    if (!c || (ids.length && ids.every(id => this.dismissed.has(id)))) { el.hidden = true; return; }
+    const wasHidden = el.hidden;
     el.hidden = false;
+    this.renderBanner(c, n);
+    if (wasHidden) this.applyBannerPos();
+  }
+
+  renderBanner(c, n) {
+    const el = this.bannerBody || this.banner;
     const esc = s => String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
     const what = esc(this.label(c));
-    el.classList.toggle('is-warn', c.kind === 'approach');
+    this.banner.classList.toggle('is-warn', c.kind === 'approach');
     if (c.kind === 'approach') {
       el.innerHTML = `<b>↗ Летить у ваш бік</b><span>${what} · ${c.distKm.toFixed(0)} км від вас` + (c.eta ? ` · ≈${esc(c.eta)} хв` : '') +
         ` · зараз: ${esc(c.label) || '—'}</span><small>Курс проходить поруч із вашою геопозицією. Будьте готові до укриття. Натисніть — показати.</small>`;

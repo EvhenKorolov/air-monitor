@@ -1415,8 +1415,12 @@ body.game-on .route-panel{display:none}
 /* ── Шар «💡 Світло» (power-map.js) ── */
 .power-map-toggle.is-on{border-color:#facc15;box-shadow:0 0 0 1px #facc15,0 6px 18px rgba(0,0,0,.35)}
 #power-toggle.is-on{border-color:#facc15;box-shadow:inset 0 0 0 1px #facc15}
-body.is-power .leaflet-oblastAreas-pane,body.is-power .leaflet-districtAreas-pane,body.is-power .leaflet-ruAreas-pane{opacity:.3}
-body.is-power .leaflet-trajectoryLines-pane,body.is-power .leaflet-impactZones-pane,body.is-power .leaflet-impactAreas-pane{opacity:.45}
+/* у режимі світла — лише будинки: зони тривог, цілі, траєкторії, вибухи й шар РФ ховаємо (банер «Загроза поруч» лишається) */
+body.is-power .leaflet-oblastAreas-pane,body.is-power .leaflet-districtAreas-pane,body.is-power .leaflet-ruAreas-pane,
+body.is-power .leaflet-trajectoryLines-pane,body.is-power .leaflet-trajectoryMarkers-pane,body.is-power .leaflet-trajectoryRoute-pane,
+body.is-power .leaflet-impactZones-pane,body.is-power .leaflet-impactAreas-pane,body.is-power .leaflet-impactMarkers-pane,
+body.is-power .leaflet-frontline-pane,body.is-power .leaflet-overlay-pane,
+body.is-power .leaflet-tooltip-pane .route-label,body.is-power .public-advisories{display:none!important}
 .power-panel{max-width:290px;padding:10px 12px;border-radius:14px;color:#e8eef7;font:500 12.5px/1.4 system-ui,-apple-system,sans-serif;
  border:1px solid rgba(255,255,255,.16);background:linear-gradient(140deg,rgba(255,255,255,.1),rgba(255,255,255,.02)),rgba(11,16,25,.82);
  -webkit-backdrop-filter:blur(12px) saturate(160%);backdrop-filter:blur(12px) saturate(160%);box-shadow:0 8px 22px rgba(0,0,0,.4)}
@@ -1436,3 +1440,14 @@ body.is-power .leaflet-trajectoryLines-pane,body.is-power .leaflet-impactZones-p
 @media (max-width:799px){.power-panel{max-width:230px;font-size:11.5px}.power-panel .pm-src{display:none}}
 .power-popup .pm-pop{padding:10px 12px;min-width:220px}
 .power-panel .pm-retry{margin-top:6px;padding:5px 12px;border-radius:9px;border:1px solid rgba(250,204,21,.6);background:rgba(250,204,21,.12);color:#fde68a;font:600 12px/1 system-ui,-apple-system,sans-serif;cursor:pointer}
+
+/* Банер «Загроза поруч»: перетягування й закриття */
+.proximity-banner{grid-template-columns:auto minmax(0,1fr) auto;align-items:start;column-gap:8px;touch-action:none;user-select:none;-webkit-user-select:none}
+.proximity-banner .pb-body{display:grid;gap:2px;min-width:0}
+.proximity-banner .pb-grip{align-self:center;cursor:grab;opacity:.75;font-size:16px;line-height:1;padding:2px 0}
+.proximity-banner.is-dragging{cursor:grabbing;opacity:.92;animation:none}
+.proximity-banner.is-dragging .pb-grip{cursor:grabbing}
+.proximity-banner .pb-close{align-self:start;border:0;border-radius:8px;width:26px;height:26px;margin:-3px -5px 0 0;padding:0;cursor:pointer;
+ color:#fff;background:rgba(0,0,0,.22);font:700 13px/26px system-ui,-apple-system,sans-serif}
+.proximity-banner .pb-close:hover{background:rgba(0,0,0,.4)}
+.proximity-banner.is-moved{transform:none}
