@@ -135,7 +135,7 @@ class ProximityGuard {
   }
 
   alarm(c) {
-    this.sounds?.safePlay?.(['proximity']);
+    this.sounds?.safePlay?.(['proximity', c.kind === 'impact' ? (c.type === 'pvo' ? 'pvo' : 'impact') : c.type]);   // «Загроза поруч» + що саме
     try { navigator.vibrate?.([400, 150, 400, 150, 800]); } catch { /* */ }
     try { this.tg?.HapticFeedback?.notificationOccurred?.('error'); } catch { /* */ }
     const el = this.banner;

@@ -24,6 +24,19 @@ const ALERT_SOUND_PATTERNS=Object.freeze({
  // «Загроза поруч» (≤ N км від вашої позиції): різка трійна сирена — відрізняється від усіх інших
  proximity:{wave:'square',gain:.11,notes:[[1400,700,.28],[1400,700,.28],[1400,700,.28],[1800,1800,.12],[1800,1800,.12]]}
 });
+/* Голосові оголошення: назва загрози замість (після короткого сигналу) звичайних тонів.
+   Кліпи — нейроголос з бота (<API>/voice/<ключ>.mp3); якщо бот недоступний — український голос
+   пристрою (speechSynthesis); якщо й його немає — старі сигнали. Тексти = services/voice_clips.py. */
+const VOICE_PHRASES=Object.freeze({
+ attention:'Увага!',general:'Повітряна тривога.',drone:'Ударні безпілотники.',jet_uav:'Реактивний безпілотник.',
+ molniya:'Безпілотник типу «Молнія».',banderol:'Ракета-дрон «Бандероль».',cruise:'Крилаті ракети.',missile:'Ракетна небезпека.',
+ ballistic:'Загроза балістики! Негайно в укриття.',kab:'Керовані авіабомби.',fpv:'Ударні ЕфПіВі-дрони.',recon:'Розвідувальний безпілотник.',
+ lancet:'Барражуючий боєприпас «Ланцет».',impact:'Повідомлення про вибухи.',pvo:'Працює протиповітряна оборона.',
+ tac_avia:'Активність тактичної авіації.',mig31:'Зліт МіГ-31К. Загроза ракет «Кинджал».',strat_avia:'Активність стратегічної авіації.',
+ mixed:'Комбінована атака.',clear:'Відбій тривоги.',proximity:'Увага! Загроза поруч з вами.'
+});
+const VOICE_KEY='air-monitor.sound.voice.v1';
+const CHIME={wave:'sine',gain:.09,notes:[[880,880,.12],[660,660,.18]]};
 const SOUND_PRIORITY=['proximity','ballistic','mig31','cruise','missile','impact','tac_avia','strat_avia','jet_uav','banderol','kab','drone','molniya','fpv','lancet','recon','pvo','mixed','general','clear'];
 const SOUND_MAX_PER_BATCH=3;
 const SOUND_KEY='air-monitor.sound.enabled.v1';
@@ -42,8 +55,15 @@ function warningSoundChanges(before,after,oldPublic=[],newPublic=[]){
  return SOUND_PRIORITY.filter(t=>out.has(t));
 }
 class AlertSounds{
- constructor({button,note,unlockButton,contextFactory,storage,documentRef}){
+ constructor({button,note,unlockButton,contextFactory,storage,documentRef,voiceBase}){
   this.button=button;this.note=note;this.unlockButton=unlockButton;
+  this.voiceBase=voiceBase?String(voiceBase).replace(/\/$/,''):'';this.clips=new Map();this.voiceOn=true;
+  try{this.voiceOn=storage?.getItem(VOICE_KEY)!=='off'}catch{}
+  if(documentRef&&button?.parentNode){            // перемикач «Озвучення загроз» під кнопкою звуку
+   const v=documentRef.createElement('button');v.type='button';v.id='sound-voice';button.after(v);this.voiceButton=v;
+   v.onclick=()=>{this.voiceOn=!this.voiceOn;try{storage?.setItem(VOICE_KEY,this.voiceOn?'on':'off')}catch{}this.render();
+    if(this.voiceOn&&this.enabled){this.unlock();this.safePlay(['general'])}};
+  }
   this.doc=documentRef;this.storage=storage;this.contextFactory=contextFactory;this.context=null;this.enabled=true;this.pending=new Map();this.nodes=new Set();this.nextAt=0;this.unavailable=false;
   try{this.enabled=storage?.getItem(SOUND_KEY)!=='off'}catch{}
   this.button.onclick=()=>this.setEnabled(!this.enabled);
@@ -56,6 +76,8 @@ class AlertSounds{
  }
  get ready(){return this.context?.state==='running'}
  render(){
+  if(this.voiceButton){this.voiceButton.textContent=`🗣 Озвучення загроз: ${this.voiceOn?'увімкнено':'вимкнено'}`;
+   this.voiceButton.setAttribute('aria-pressed',String(this.voiceOn));this.voiceButton.hidden=!this.enabled;}
   this.button.textContent=this.enabled?'Звук: увімкнено':'Звук: вимкнено';
   if(typeof iconNode==='function'&&this.button.prepend)this.button.prepend(iconNode(this.enabled?'sound_on':'sound_off'));
   this.button.setAttribute('aria-pressed',String(this.enabled));
@@ -74,7 +96,9 @@ class AlertSounds{
     this.context.onstatechange=()=>{this.render();if(this.ready&&this.enabled)this.flush()};
    }
    // resume() must be called synchronously from the user's gesture on iOS/Android.
+   this.primeSpeech();
    if(!this.ready)await this.context.resume();
+   this.preloadVoice();
    this.render();if(this.ready&&this.enabled)this.flush();return Boolean(this.ready&&this.enabled);
   }catch{this.render();return false}
  }
@@ -95,10 +119,82 @@ class AlertSounds{
  play(types){
   if(!this.enabled||!this.ready||this.doc?.hidden)return;
   if(!types.length)return;
-  const c=this.context;let at=Math.max(c.currentTime+.025,this.nextAt);
+  const list=[...new Set(types)].filter(t=>ALERT_SOUND_PATTERNS[t]).slice(0,SOUND_MAX_PER_BATCH);
+  if(!list.length)return;
+  if(this.voiceOn)this.announce(list).catch(e=>{console.warn('[AIR MONITOR VOICE]',e);this.beep(list)});
+  else this.beep(list);
+ }
+ /* ---------- голос ---------- */
+ voiceKeys(list){return list[0]==='clear'||list[0]==='proximity'?list:['attention',...list]}
+ clip(key){
+  if(!this.voiceBase||!VOICE_PHRASES[key]||typeof fetch!=='function')return Promise.resolve(null);
+  let p=this.clips.get(key);
+  if(!p){
+   p=fetch(`${this.voiceBase}/voice/${key}.mp3`).then(r=>r.ok?r.arrayBuffer():null)
+    .then(b=>b&&this.context?new Promise((ok,no)=>{const q=this.context.decodeAudioData(b,ok,no);q?.then?.(ok,no)}):null)
+    .catch(()=>null).then(buf=>{if(!buf)setTimeout(()=>this.clips.delete(key),60000);return buf||null});
+   this.clips.set(key,p);
+  }
+  return p;
+ }
+ preloadVoice(){
+  if(this._preloaded||!this.voiceOn||!this.voiceBase)return;this._preloaded=true;
+  const keys=Object.keys(VOICE_PHRASES);let i=0;
+  const next=()=>{if(i<keys.length)this.clip(keys[i++]).finally(()=>setTimeout(next,150))};
+  setTimeout(next,4000);   // після першого рендеру карти
+ }
+ ukVoice(){
+  const s=globalThis.speechSynthesis;if(!s?.getVoices)return null;
+  const vs=s.getVoices();return vs.find(v=>/^uk/i.test(v.lang)&&/natural|neural|online|google/i.test(v.name))||vs.find(v=>/^uk/i.test(v.lang))||null;
+ }
+ primeSpeech(){   // iOS: перше speak() має пролунати в обробнику дотику
+  const s=globalThis.speechSynthesis;if(!s||this._primed||typeof SpeechSynthesisUtterance!=='function')return;
+  try{const u=new SpeechSynthesisUtterance(' ');u.volume=0;s.speak(u);this._primed=true;s.getVoices()}catch{}
+ }
+ async announce(list){
+  const c=this.context,keys=this.voiceKeys(list);
+  let at=Math.max(c.currentTime+.025,this.nextAt);
+  if(at-c.currentTime>12)return;                       // не накопичувати довгу чергу
+  // короткий сигнал уваги одразу (для «поруч» — різка сирена), голос — слідом
+  at=this.tones(list[0]==='proximity'?ALERT_SOUND_PATTERNS.proximity:CHIME,at);
+  this.nextAt=at+.1;
+  const bufs=await Promise.race([Promise.all(keys.map(k=>this.clip(k))),new Promise(r=>setTimeout(()=>r(null),3500))]);
+  if(!this.enabled||this.doc?.hidden)return;
+  if(bufs&&bufs.every(Boolean)){
+   at=Math.max(c.currentTime+.05,at+.08);
+   for(const b of bufs){
+    const src=c.createBufferSource(),g=c.createGain();src.buffer=b;g.gain.value=1;
+    src.connect(g);g.connect(c.destination);this.nodes.add(src);
+    src.onended=()=>{this.nodes.delete(src);src.disconnect();g.disconnect()};src.start(at);at+=b.duration+.12;
+   }
+   this.nextAt=at;return;
+  }
+  const s=globalThis.speechSynthesis,v=this.ukVoice();
+  if(s&&v&&typeof SpeechSynthesisUtterance==='function'){
+   const u=new SpeechSynthesisUtterance(keys.map(k=>VOICE_PHRASES[k]).join(' '));
+   try{u.voice=v}catch{}u.lang=v.lang||'uk-UA';u.rate=1.02;u.volume=1;
+   setTimeout(()=>{if(this.enabled&&!this.doc?.hidden)s.speak(u)},Math.max(0,(at-c.currentTime)*1000));
+   this.nextAt=at+keys.length*1.6;return;
+  }
+  this.beep(list,at);                                   // немає жодного голосу — звичайні сигнали
+ }
+ tones(p,at){
+  const c=this.context;
+  for(const [start,end,duration] of p.notes){
+   const o=c.createOscillator(),g=c.createGain();o.type=p.wave;
+   o.frequency.setValueAtTime(start,at);o.frequency.linearRampToValueAtTime(end,at+duration);
+   g.gain.setValueAtTime(.001,at);g.gain.linearRampToValueAtTime(p.gain||.10,at+.018);g.gain.exponentialRampToValueAtTime(.001,at+duration);
+   o.connect(g);g.connect(c.destination);this.nodes.add(o);
+   o.onended=()=>{this.nodes.delete(o);o.disconnect();g.disconnect()};o.start(at);o.stop(at+duration+.01);at+=duration+.085;
+  }
+  return at;
+ }
+ /* ---------- звичайні сигнали ---------- */
+ beep(list,from){
+  const c=this.context;let at=from??Math.max(c.currentTime+.025,this.nextAt);
   // Bound the queue: never build a long backlog of delayed warnings.
   if(at-c.currentTime>7)return;
-  for(const type of [...new Set(types)].slice(0,SOUND_MAX_PER_BATCH)){
+  for(const type of list){
    const p=ALERT_SOUND_PATTERNS[type];if(!p)continue;
    if(p.noise){
     // вибух: білий шум, що згасає, через НЧ-фільтр
@@ -121,6 +217,6 @@ class AlertSounds{
   }
   this.nextAt=at;
  }
- stop(){for(const o of this.nodes){try{o.stop()}catch{}}this.nodes.clear();this.nextAt=0;}
+ stop(){for(const o of this.nodes){try{o.stop()}catch{}}this.nodes.clear();this.nextAt=0;try{globalThis.speechSynthesis?.cancel()}catch{}}
 }
-if(typeof module!=='undefined')module.exports={ALERT_SOUND_PATTERNS,SOUND_PRIORITY,SOUND_MAX_PER_BATCH,soundTypes,warningSoundChanges,AlertSounds};
+if(typeof module!=='undefined')module.exports={VOICE_PHRASES,ALERT_SOUND_PATTERNS,SOUND_PRIORITY,SOUND_MAX_PER_BATCH,soundTypes,warningSoundChanges,AlertSounds};
