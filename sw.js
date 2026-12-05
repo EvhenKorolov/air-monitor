@@ -2,10 +2,10 @@
  * Свої файли (html/js/css/geojson/іконки) — «мережа, інакше кеш»; тайли OSM — кеш з обмеженням;
  * API бота не кешуємо: останній знімок зберігає сама сторінка (localStorage) і показує його з позначкою «АРХІВ».
  */
-const SHELL = 'am-shell-v74';
+const SHELL = 'am-shell-v75';
 const TILES = 'am-tiles-v1';
 const TILE_LIMIT = 600;
-const PRECACHE = ['./', 'index.html', 'style.css?v=74', 'app.js?v=74', 'manifest.webmanifest', 'icons/icon-192.png',
+const PRECACHE = ['./', 'index.html', 'style.css?v=75', 'app.js?v=75', 'manifest.webmanifest', 'icons/icon-192.png',
   'regiony.geojson', 'rayony.geojson', 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css', 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js'];
 
 self.addEventListener('install', e => {

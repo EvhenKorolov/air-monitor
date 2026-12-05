@@ -1435,3 +1435,4 @@ body.is-power .leaflet-trajectoryLines-pane,body.is-power .leaflet-impactZones-p
 .power-tip{font:500 12px/1.4 system-ui,-apple-system,sans-serif}
 @media (max-width:799px){.power-panel{max-width:230px;font-size:11.5px}.power-panel .pm-src{display:none}}
 .power-popup .pm-pop{padding:10px 12px;min-width:220px}
+.power-panel .pm-retry{margin-top:6px;padding:5px 12px;border-radius:9px;border:1px solid rgba(250,204,21,.6);background:rgba(250,204,21,.12);color:#fde68a;font:600 12px/1 system-ui,-apple-system,sans-serif;cursor:pointer}

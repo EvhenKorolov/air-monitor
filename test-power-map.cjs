@@ -1,6 +1,6 @@
 const assert = require('assert');
 Object.assign(global, require('./power-schedule.js'));
-const { pmDecode, pmHouseState, pmQueueState } = require('./power-map.js');
+const { pmDecode, pmHouseState, pmQueueState, pmErrorText } = require('./power-map.js');
 
 // розпакування контуру: дельти в 1e-5 градуса
 assert.deepStrictEqual(pmDecode([4783800, 3513900, 10, -5, -10, 0]), [[47.838, 35.139], [47.8381, 35.13895], [47.838, 35.13895]]);
@@ -23,4 +23,8 @@ assert.strictEqual(pmHouseState(['3.1', '', ''], null, now).state, 'nosched');
 // графік лише на завтра — сьогоднішній стан невідомий
 const tomorrow = psPick({ '2026-12-06': { queues: { '3.1': [[0, 60]] } } }, now);
 assert.strictEqual(pmHouseState(['3.1', '', ''], tomorrow, now).state, 'nosched');
+const abort = new Error('signal is aborted without reason'); abort.name = 'AbortError';
+assert.strictEqual(pmErrorText(abort), 'сервер не відповів вчасно');
+assert.strictEqual(pmErrorText(new TypeError('Failed to fetch')), 'немає зв’язку з сервером');
+assert.strictEqual(pmErrorText(new Error('дані ще завантажуються')), 'дані ще завантажуються');
 console.log('power-map: ok');

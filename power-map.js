@@ -20,6 +20,13 @@ const PM_KEY = 'am-power';
 const PM_MIN_ZOOM = 11;
 const PM_MAX_ZOOM = 18;
 
+/** Зрозумілий текст помилки завантаження (замість «signal is aborted without reason»). */
+function pmErrorText(e) {
+  if (e && e.name === 'AbortError') return 'сервер не відповів вчасно';
+  if (e instanceof TypeError) return 'немає зв’язку з сервером';
+  return String((e && e.message) || e);
+}
+
 /** Розпакувати контур: [lat0, lon0, dlat, dlon, ...] у 1e-5 градуса → [[lat, lon], ...]. */
 function pmDecode(arr) {
   const out = [];
@@ -151,7 +158,7 @@ class PowerMap {
         await this.fetchHouses();
         this.error = '';
       } catch (e) {
-        this.error = String(e.message || e);
+        this.error = pmErrorText(e);
         throw e;
       } finally {
         this.loading = null;
@@ -161,7 +168,8 @@ class PowerMap {
   }
 
   async fetchHouses() {
-    const c = new AbortController(), t = setTimeout(() => c.abort(), 20000);
+    // сервер бота після перезапуску (деплой, нічний рестарт дино) може відповідати до ~30 с
+    const c = new AbortController(), t = setTimeout(() => c.abort(), 35000);
     try {
       const r = await fetch(`${this.apiBase}/power/houses?city=${this.city}`, { signal: c.signal });
       const data = await r.json().catch(() => null);
@@ -172,8 +180,17 @@ class PowerMap {
     } finally { clearTimeout(t); }
   }
 
+  /** Повторна спроба після помилки: кнопка «Повторити» в панелі й щохвилинний таймер. */
+  retry() {
+    if (!this.enabled || this.loading) return;
+    this.error = '';
+    this.renderPanel();
+    this.load().then(() => this.render()).catch(() => this.renderPanel());
+  }
+
   tick() {
     if (!this.enabled) return;
+    if (!this.layers.size || !this.houses) { this.retry(); return; }
     if (!this.fetchedAt || Date.now() - this.fetchedAt > 10 * 60000) this.fetchHouses().then(() => this.recolor(true)).catch(() => {});
     this.recolor();
   }
@@ -308,8 +325,15 @@ class PowerMap {
     head.append(title, close);
     el.append(head);
     const line = (text, cls) => { const d = document.createElement('div'); if (cls) d.className = cls; d.textContent = text; el.append(d); return d; };
-    if (this.error && !this.layers.size) { line('Дані недоступні: ' + this.error, 'pm-warn'); return; }
-    if (!this.layers.size) { line('Завантаження будинків…'); return; }
+    if (this.error && !this.layers.size) {
+      line('Дані недоступні: ' + this.error, 'pm-warn');
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'pm-retry'; b.textContent = 'Повторити';
+      b.onclick = () => this.retry();
+      el.append(b);
+      line('Нова спроба — автоматично щохвилини.', 'pm-src');
+      return;
+    }
+    if (!this.layers.size) { line(this.loading ? 'Завантаження будинків…' : 'Очікування даних…'); return; }
     if (this.error) line('Черги не оновилися: ' + this.error, 'pm-warn');
     if (this.map.getZoom() < PM_MIN_ZOOM) line('Наблизьте карту до міста, щоб побачити будинки.');
     const sc = this.schedule();
@@ -340,4 +364,4 @@ class PowerMap {
   }
 }
 
-if (typeof module !== 'undefined') module.exports = { pmDecode, pmQueueState, pmHouseState, PM_CITIES, PM_STATES };
+if (typeof module !== 'undefined') module.exports = { pmDecode, pmQueueState, pmHouseState, pmErrorText, PM_CITIES, PM_STATES };
