@@ -499,6 +499,7 @@ class TrajectoryLayer {
     this.routeId = null;
     this.routeLayer?.clearLayers();
     if (this.panel) this.panel.hidden = true;
+    document.body.classList.remove('route-open');
   }
 
   routePanel(it, route, v) {
@@ -524,6 +525,7 @@ class TrajectoryLayer {
       <ol class="route-list">${rows.join('')}</ol>`;
     this.panel.querySelector('.route-close').onclick = () => this.hideRoute();
     this.panel.hidden = false;
+    document.body.classList.add('route-open');
   }
 
   /** Зсунути значок на [dx, dy] px від справжньої точки (через відступи іконки — позицію Leaflet не чіпаємо). */

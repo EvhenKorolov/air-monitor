@@ -1406,6 +1406,8 @@ body.game-on .np-card{display:none}
     -webkit-backdrop-filter:none;backdrop-filter:none;background:#121826;border-color:#2a3242;box-shadow:0 12px 28px rgba(0,0,0,.5)}
 }
 body.game-on .route-panel{display:none}
+/* телефон: кнопки карти під панеллю маршруту світлі й виглядали з-під її заокруглених кутів */
+@media (max-width:760px){body.route-open .leaflet-top .leaflet-control{visibility:hidden}}
 #sound-voice{width:100%;text-align:left;font-size:12px}
 #sound-voice[hidden]{display:none!important}
 #sound-voice[aria-pressed="true"]{border-color:#35d878;color:#35d878}
