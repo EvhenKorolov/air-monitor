@@ -1350,3 +1350,20 @@ body.game-on .details-sheet,body.game-on #m-float,body.game-on #m-legend,body.ga
 #np-toggle.is-on{border-color:rgba(53,216,120,.6);box-shadow:0 0 12px rgba(53,216,120,.25)}
 body.game-on .np-card{display:none}
 @media (max-width:799px){.np-card{top:calc(136px + env(safe-area-inset-top,0px));right:10px;left:10px;width:auto;padding:10px 12px}.np-art{flex-basis:72px;height:72px}}
+
+/* телефон: «Зараз грає» в шторці під плашкою тривоги; шеврон згортання огляду */
+#m-sheet .m-peek > .header{position:relative}
+.mp-toggle{flex:0 0 30px;width:30px;height:30px;margin-left:6px;padding:0;display:inline-grid;place-items:center;border-radius:10px;
+ border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.06);color:inherit;cursor:pointer}
+.mp-toggle svg{transition:transform .25s}
+#m-sheet:not([data-state="peek"]) .mp-toggle svg{transform:rotate(180deg)}
+.m-np-slot:empty{display:none}
+.m-np-slot{padding:6px 2px 2px}
+.np-card.in-sheet{position:static;width:auto;margin:0;padding:10px 12px;animation:none;box-shadow:0 6px 18px rgba(0,0,0,.35);touch-action:auto}
+.np-card.in-sheet .np-head{cursor:default;margin-bottom:8px}
+.np-card.in-sheet .np-pin{display:none}
+.np-card.in-sheet .np-art{flex-basis:58px;height:58px;border-radius:12px}
+.np-card.in-sheet .np-title{font-size:15px}
+.np-card.in-sheet .np-progress{margin-top:8px}
+.np-card.in-sheet .np-actions{margin-top:8px}
+.np-card.in-sheet .np-actions>*{padding:6px 8px;font-size:12.5px}

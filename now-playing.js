@@ -34,13 +34,18 @@ class NowPlayingWidget{
   this.$('.np-pin').onclick=()=>{this.mode=this.mode==='dock'?'float':'dock';if(this.mode==='float'&&!this.pos){const r=this.root.getBoundingClientRect();this.pos={x:r.left,y:r.top};}this.save();this.place();};
   this.initDrag();
   addEventListener('resize',()=>this.place());
+  setTimeout(()=>this.place(),1500);   /* макет телефону будується після завантаження сторінки */
   if(window.ResizeObserver){this.ro=new ResizeObserver(()=>this.place());const watch=()=>{const f=document.getElementById('m-float');if(f&&f!==this.watched){this.watched=f;this.ro.observe(f);}};watch();setInterval(watch,3000);}
   let on=false;try{on=this.storage?.getItem('am-now-playing')==='1';}catch{}
   if(on)this.toggle(true);
  }
  save(){try{this.storage?.setItem('am-np-pos',JSON.stringify({mode:this.mode,pos:this.pos}));}catch{}}
  place(){
-  const r=this.root,st=r.style;r.classList.toggle('is-docked',this.mode==='dock');r.classList.toggle('is-floating',this.mode==='float');
+  const r=this.root,st=r.style;
+  /* телефон: віджет живе в шторці під плашкою тривоги, а не на карті */
+  const slot=window.amMobileSheet?.npSlot;
+  if(slot){if(r.parentNode!==slot)slot.append(r);r.classList.add('in-sheet');st.left=st.top=st.width=st.right=st.bottom='';return;}
+  if(r.classList.contains('in-sheet')){r.classList.remove('in-sheet');document.body.append(r);}r.classList.toggle('is-docked',this.mode==='dock');r.classList.toggle('is-floating',this.mode==='float');
   this.$('.np-pin').setAttribute('aria-pressed',this.mode==='dock'?'true':'false');
   if(r.hidden)return;
   if(this.mode==='dock'){
@@ -55,7 +60,7 @@ class NowPlayingWidget{
  }
  initDrag(){
   const head=this.$('.np-head');let d=null;
-  head.addEventListener('pointerdown',e=>{if(e.target.closest('button'))return;const r=this.root.getBoundingClientRect();
+  head.addEventListener('pointerdown',e=>{if(e.target.closest('button')||this.root.classList.contains('in-sheet'))return;const r=this.root.getBoundingClientRect();
    d={dx:e.clientX-r.left,dy:e.clientY-r.top,sx:e.clientX,sy:e.clientY,moved:false};head.setPointerCapture?.(e.pointerId);});
   head.addEventListener('pointermove',e=>{if(!d)return;
    if(!d.moved&&Math.hypot(e.clientX-d.sx,e.clientY-d.sy)<6)return;

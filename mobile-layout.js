@@ -22,6 +22,7 @@
   ];
   let moves = [], sheet = null, float = null, legend = null, state = 'peek', tab = 'overview', active = false, drag = null, suppressClick = false;
   let desktop = false;
+  let peekToggle = null, npSlot = null;
   const themed = new Set();
 
   function move(node, target) {
@@ -108,6 +109,19 @@
   function placeMobile(peek) {
     // згорнута панель: статус обраної області + чипи цілей (клік — переліт до цілі)
     move(q('.sidebar > .header'), peek);
+    // кнопка-шеврон у плашці статусу: згорнути панель до самої плашки (і віджета «Зараз грає») або розгорнути «Огляд»
+    if (!peekToggle) {
+      peekToggle = document.createElement('button');
+      peekToggle.type = 'button';
+      peekToggle.className = 'mp-toggle';
+      peekToggle.setAttribute('aria-label', 'Згорнути або розгорнути огляд');
+      peekToggle.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m6 15 6-6 6 6"/></svg>';
+      peekToggle.onclick = e => { e.stopPropagation(); if (state === 'peek') { setTab('overview'); setState('half'); } else setState('peek'); };
+    }
+    q('#m-sheet .m-peek > .header')?.append(peekToggle);
+    // місце для віджета «Зараз грає» — одразу під плашкою тривоги (now-playing.js переносить його сюди)
+    if (!npSlot) { npSlot = document.createElement('div'); npSlot.className = 'm-np-slot'; }
+    peek.append(npSlot);
     move($('area-filter-pill'), peek);
     move($('threat-counts'), peek);
     const ov = pane('overview');
@@ -207,6 +221,8 @@
       if (next && next.parentNode === parent) parent.insertBefore(node, next); else parent.append(node);
     }
     moves = [];
+    peekToggle?.remove();
+    npSlot?.remove();
     document.body.classList.remove('m-layout');
     sheet?.remove();
     float?.remove();
@@ -376,5 +392,6 @@
   apply();
   if (window.ResizeObserver && sheet) new ResizeObserver(remeasure).observe(sheet.querySelector('.m-peek'));
   if (window.ResizeObserver) { const h = q('.app-header'); if (h) new ResizeObserver(remeasure).observe(h); }
-  window.amMobileSheet = { setState: s => active && setState(s), setTab: t => active && setTab(t), get state() { return state; } };
+  window.amMobileSheet = { setState: s => active && setState(s), setTab: t => active && setTab(t), get state() { return state; },
+    get npSlot() { return active && !desktop ? npSlot : null; } };
 })();
