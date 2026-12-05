@@ -1411,3 +1411,27 @@ body.game-on .route-panel{display:none}
 #sound-voice{width:100%;text-align:left;font-size:12px}
 #sound-voice[hidden]{display:none!important}
 #sound-voice[aria-pressed="true"]{border-color:#35d878;color:#35d878}
+
+/* ── Шар «💡 Світло» (power-map.js) ── */
+.power-map-toggle.is-on{border-color:#facc15;box-shadow:0 0 0 1px #facc15,0 6px 18px rgba(0,0,0,.35)}
+#power-toggle.is-on{border-color:#facc15;box-shadow:inset 0 0 0 1px #facc15}
+body.is-power .leaflet-oblastAreas-pane,body.is-power .leaflet-districtAreas-pane,body.is-power .leaflet-ruAreas-pane{opacity:.3}
+body.is-power .leaflet-trajectoryLines-pane,body.is-power .leaflet-impactZones-pane,body.is-power .leaflet-impactAreas-pane{opacity:.45}
+.power-panel{max-width:290px;padding:10px 12px;border-radius:14px;color:#e8eef7;font:500 12.5px/1.4 system-ui,-apple-system,sans-serif;
+ border:1px solid rgba(255,255,255,.16);background:linear-gradient(140deg,rgba(255,255,255,.1),rgba(255,255,255,.02)),rgba(11,16,25,.82);
+ -webkit-backdrop-filter:blur(12px) saturate(160%);backdrop-filter:blur(12px) saturate(160%);box-shadow:0 8px 22px rgba(0,0,0,.4)}
+.power-panel>div{margin-top:4px}
+.power-panel .pm-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 2px;font-size:13.5px}
+.power-panel .pm-close{border:0;background:transparent;color:#cbd5e1;font-size:14px;cursor:pointer;padding:2px 4px}
+.power-panel .pm-warn{color:#fcd34d}
+.power-panel .pm-src{color:#94a3b8;font-size:11px}
+.pm-legend{display:flex;flex-direction:column;gap:3px;margin-top:6px}
+.pm-legend span{display:flex;align-items:center;gap:7px}
+.pm-legend i,.pm-dot{display:inline-block;width:11px;height:11px;border-radius:3px;flex:none;box-shadow:0 0 0 1px rgba(0,0,0,.4)}
+.pm-pop{font:500 12.5px/1.45 system-ui,-apple-system,sans-serif;display:flex;flex-direction:column;gap:3px}
+.pm-pop-head{display:flex;align-items:center;gap:7px;font-size:13.5px}
+.pm-pop-state{font-weight:700}
+.pm-pop small{color:#94a3b8;margin-top:4px}
+.power-tip{font:500 12px/1.4 system-ui,-apple-system,sans-serif}
+@media (max-width:799px){.power-panel{max-width:230px;font-size:11.5px}.power-panel .pm-src{display:none}}
+.power-popup .pm-pop{padding:10px 12px;min-width:220px}

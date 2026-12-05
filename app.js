@@ -13,7 +13,7 @@ let states={}, updated=0, failed=false, busy=false, lastError='';
 /* ?capture=1 — режим запису кадрів для карти-GIF у боті (capture.js): без звуку, геопозиції й живого потоку */
 const CAPTURE=/[?&]capture=/.test(location.search);
 const map=window.L?L.map('map',{minZoom:4,maxZoom:12,preferCanvas:false}).fitBounds([[44.3,22],[52.5,40.3]]):null;
-if(map){L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:12,attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}).addTo(map);
+if(map){L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}).addTo(map);
 if(window.ResizeObserver)new ResizeObserver(()=>map.invalidateSize()).observe($('map'));else window.addEventListener('resize',()=>map.invalidateSize());}else $('map').textContent='Карта недоступна';
 // color — колір зон і статусів; mapColor — колір цілей/траєкторій; short — підпис на карті
 const TYPES = {
@@ -123,7 +123,7 @@ function announceMap(offline){
  alertSounds.notify(SOUND_PRIORITY.filter(t=>sounds.includes(t)||onMap.includes(t)),[...allowed,...onMap]);
 }   // зміни тривоги з останнього знімка API — озвучуються після малювання карти
 const impactLayer=map&&typeof ImpactLayer==='function'?new ImpactLayer(map,{types:TYPES}):null;
-let impacts=[];
+let impacts=[];let powerMap=null;   // шар «💡 Світло» (power-map.js)
 /* Межа тимчасово окупованих територій (frontline.js, дані DeepStateMap через бота) */
 const frontlineLayer=map&&typeof FrontlineLayer==='function'?new FrontlineLayer(map,API_URL.replace(/\/alerts\/?$/,'/frontline'),{onStatus:t=>{const el=$('frontline-status');if(el&&t)el.textContent=t;}}):null;
 if(frontlineLayer){
@@ -470,7 +470,7 @@ function applyData(data,{archive=false}={}){
   areaAdvisories=cleanAreaAdvisories(data.area_advisories,next,nextDistricts,nextCities);
   trajectories=Array.isArray(data.trajectories)?data.trajectories:[];
   impacts=Array.isArray(data.impacts)?data.impacts:[];
-  ruLayer?.update(data.ru,{version:analyzerVersion});proximity?.update(trajectories,impacts);if(placesPanel)placesPanel.items={trajectories,impacts};ruButton();bridgeLayer?.update(data.bridges);
+  ruLayer?.update(data.ru,{version:analyzerVersion});proximity?.update(trajectories,impacts);if(placesPanel)placesPanel.items={trajectories,impacts};ruButton();bridgeLayer?.update(data.bridges);powerMap?.onData();
   states=next;districts=nextDistricts;cities=nextCities;events=nextEvents;updated=data.updated_at_ms;failed=archive;lastError=archive?lastError:'';
   if(archive)return;
   const currentArea=selectedState(false);
@@ -575,6 +575,17 @@ if(typeof AreaFilter==='function'){
 if(typeof NowPlayingWidget==='function'&&!CAPTURE&&$('np-toggle'))window.amNowPlaying=new NowPlayingWidget(API_BASE,{button:$('np-toggle'),storage});
 else if($('np-toggle'))$('np-toggle').hidden=true;
 if(map&&typeof ShelterLayer==='function')shelterLayer=new ShelterLayer(map,{button:$('shelter-toggle'),box:$('shelters'),storage});
+// шар «💡 Світло»: будинки за графіком ГПВ — кнопка на карті й у панелі інструментів
+if(map&&typeof PowerMap==='function'&&!CAPTURE){
+ powerMap=new PowerMap(map,{apiBase:API_BASE,button:$('power-toggle'),storage,
+  getSchedules:oblast=>(impacts.find(i=>i&&i.kind==='power_sched'&&i.oblast===oblast&&i.schedules)||{}).schedules||null,
+  getImpacts:()=>impacts});
+ const ctl=L.control({position:'topright'});
+ ctl.onAdd=()=>{const b=L.DomUtil.create('button','ru-toggle power-map-toggle');b.type='button';b.id='power-map-toggle';
+  b.title='Світло: будинки за графіком відключень (ГПВ)';b.innerHTML='<span aria-hidden="true">💡</span><span>Світло</span>';
+  L.DomEvent.disableClickPropagation(b);return b;};
+ ctl.addTo(map);powerMap.bindButton($('power-map-toggle'));powerMap.restore();
+}else if($('power-toggle'))$('power-toggle').hidden=true;
 (()=>{const box=$('toward-me');if(!box)return;try{box.checked=storage?.getItem('am-toward')==='1'}catch{}
  box.onchange=()=>{try{storage?.setItem('am-toward',box.checked?'1':'0')}catch{}renderTrajectories();};})();
 // панель повтору й банер офлайну — поверх самої карти (а не під легендою)

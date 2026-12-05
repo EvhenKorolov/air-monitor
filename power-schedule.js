@@ -185,3 +185,5 @@ function psScheduleBlock(it, { withPicker = false, onPick = null } = {}) {
   wrap.append(list);
   return wrap;
 }
+
+if (typeof module !== 'undefined') module.exports = { psKyivNow, psPick, psState, psStatusText, psHhmm, psHours };
