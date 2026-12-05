@@ -29,6 +29,10 @@ if (/serviceWorker\.register\('sw\.js'\)/.test(code) && !fs.existsSync(path.join
 const sw = fs.existsSync(path.join(root, 'sw.js')) ? fs.readFileSync(path.join(root, 'sw.js'), 'utf8') : '';
 const swVer = /SHELL = 'am-shell-v(\d+)'/.exec(sw);
 if (swVer && versions.size === 1 && swVer[1] !== [...versions][0]) errors.push(`sw.js (v${swVer[1]}) не збігається з версією сайту (v${[...versions][0]})`);
+// файли з ?v= у PRECACHE теж мають бути поточної версії — інакше офлайн підтягнеться старий app.js
+for (const m of sw.matchAll(/'([\w./-]+)\?v=(\d+)'/g)) {
+  if (versions.size === 1 && m[2] !== [...versions][0]) errors.push(`sw.js PRECACHE: ${m[1]}?v=${m[2]} замість v${[...versions][0]}`);
+}
 
 for (const f of fs.readdirSync(root).filter(f => /\.(c?js)$/.test(f))) {
   try { execFileSync(process.execPath, ['--check', path.join(root, f)], { stdio: 'pipe' }); }

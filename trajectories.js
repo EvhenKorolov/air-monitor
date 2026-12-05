@@ -495,7 +495,9 @@ class TrajectoryLayer {
       const m = L.marker([p.lat, p.lon], { pane: 'trajectoryRoute', keyboard: false, interactive: false,
         icon: L.divIcon({ className: 'route-dot-wrap', html, iconSize: [18, 18], iconAnchor: [9, 9] }) });
       const t = Number.isFinite(p.at_ms) ? trajClock(p.at_ms) : (isLaunch && Number.isFinite(it.started_ms) ? trajClock(it.started_ms) : '');
-      if (!isNow) m.bindTooltip(`${isLaunch ? 'Виліт · ' : ''}${p.label}${t ? ' · ' + t : ''}`,
+      const tip = document.createElement('span');
+      tip.textContent = `${isLaunch ? 'Виліт · ' : ''}${p.label ?? ''}${t ? ' · ' + t : ''}`;
+      if (!isNow) m.bindTooltip(tip,
         { permanent: true, direction: 'auto', offset: [10, 0], className: 'route-label', pane: 'trajectoryRoute' });
       this.routeLayer.addLayer(m);
     });

@@ -133,7 +133,10 @@ class ShelterLayer {
       const best = i === 0 && this.fix;
       const html = `<span class="shelter-pin${s.metro ? ' is-metro' : ''}${best ? ' is-best' : ''}">${s.metro ? 'М' : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11 12 4l9 7v9H3Z" fill="currentColor"/><path d="M9 20v-5h6v5" fill="#0b1019"/></svg>'}</span>`;
       const m = L.marker([s.lat, s.lon], { icon: L.divIcon({ className: 'shelter-pin-wrap', html, iconSize: [22, 22], iconAnchor: [11, 11] }), keyboard: false, zIndexOffset: best ? 250 : 100 });
-      m.bindTooltip(`${s.name}${s.addr ? ' · ' + s.addr : ''}${s.d != null ? ' · ' + this.km(s.d) : ''}`, { direction: 'top', offset: [0, -10] });
+      // назва й адреса — з OpenStreetMap (їх може редагувати будь-хто): лише textContent, рядок Leaflet вставив би як HTML
+      const tip = document.createElement('span');
+      tip.textContent = `${s.name}${s.addr ? ' · ' + s.addr : ''}${s.d != null ? ' · ' + this.km(s.d) : ''}`;
+      m.bindTooltip(tip, { direction: 'top', offset: [0, -10] });
       this.layer.addLayer(m);
     });
     if (!this.box) return;

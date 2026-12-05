@@ -147,14 +147,15 @@ class ProximityGuard {
     if (!el) return;
     if (!c) { el.hidden = true; return; }
     el.hidden = false;
-    const what = this.label(c);
+    const esc = s => String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+    const what = esc(this.label(c));
     el.classList.toggle('is-warn', c.kind === 'approach');
     if (c.kind === 'approach') {
-      el.innerHTML = `<b>↗ Летить у ваш бік</b><span>${what} · ${c.distKm.toFixed(0)} км від вас` + (c.eta ? ` · ≈${c.eta} хв` : '') +
-        ` · зараз: ${c.label || '—'}</span><small>Курс проходить поруч із вашою геопозицією. Будьте готові до укриття. Натисніть — показати.</small>`;
+      el.innerHTML = `<b>↗ Летить у ваш бік</b><span>${what} · ${c.distKm.toFixed(0)} км від вас` + (c.eta ? ` · ≈${esc(c.eta)} хв` : '') +
+        ` · зараз: ${esc(c.label) || '—'}</span><small>Курс проходить поруч із вашою геопозицією. Будьте готові до укриття. Натисніть — показати.</small>`;
       return;
     }
-    const where = c.kind === 'course' ? `курс на ${c.label}` : c.label;
+    const where = esc(c.kind === 'course' ? `курс на ${c.label}` : c.label);
     el.innerHTML = `<b>⚠ Загроза поруч</b><span>${what} · ${c.distKm < 1 ? Math.round(c.distKm * 1000) + ' м' : c.distKm.toFixed(1).replace('.', ',') + ' км'} від вас · ${where}` +
       (n > 1 ? ` · ще ${n - 1}` : '') + '</span><small>У радіусі ' + this.radiusKm + ' км. Прямуйте в укриття. Натисніть — показати на карті.</small>';
   }
