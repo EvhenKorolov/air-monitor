@@ -549,6 +549,10 @@ if(typeof AreaFilter==='function'){
   const game=new AirDefenseGame({map,selected:()=>selected(),boundaries:()=>boundaryMap,label:name,
    onClose:()=>{try{render();}catch{}}});
   window.amGame=game;
+  /* ?game=1 (кнопка «🎮 Игра» у боті) — одразу відкрити гру, щойно завантажаться межі областей */
+  if(new URLSearchParams(location.search).has('game')){let started=false;
+   const go=()=>{if(started)return;started=true;try{if(window.innerWidth<800)window.amMobileSheet?.setState('peek');}catch{}game.open();};
+   map.once('civilboundariesloaded',()=>setTimeout(go,300));setTimeout(go,4000);}
   $('game-toggle').onclick=()=>{try{if(window.innerWidth<800)window.amMobileSheet?.setState('peek');}catch{}game.open();};
  }else if($('game-toggle'))$('game-toggle').hidden=true;
  // межі областей вантажаться асинхронно — після них перемальовуємо з точним фільтром
