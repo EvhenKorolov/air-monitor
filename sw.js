@@ -2,7 +2,7 @@
  * Свої файли (html/js/css/geojson/іконки) — «мережа, інакше кеш»; тайли OSM — кеш з обмеженням;
  * API бота не кешуємо: останній знімок зберігає сама сторінка (localStorage) і показує його з позначкою «АРХІВ».
  */
-const SHELL = 'am-shell-v67';
+const SHELL = 'am-shell-v68';
 const TILES = 'am-tiles-v1';
 const TILE_LIMIT = 600;
 const PRECACHE = ['./', 'index.html', 'style.css?v=58', 'app.js?v=58', 'manifest.webmanifest', 'icons/icon-192.png',

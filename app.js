@@ -123,7 +123,7 @@ const bridgeLayer=map&&typeof BridgeLayer==='function'?new BridgeLayer(map):null
 const ruLayer=map&&typeof RussiaLayer==='function'?new RussiaLayer(map,TYPES,{onChange:()=>{renderTrajectories();renderImpacts();ruButton();}}):null;
 const allTrajectories=()=>ruLayer?trajectories.concat(ruLayer.trajectories()):trajectories;
 if(impactLayer)impactLayer.onRedraw=()=>renderImpacts();
-function renderImpacts(offline=stale()){if(replayMode)return;if(impactLayer)impactLayer.update(areaFilter&&!CAPTURE?areaFilter.applyImpacts(ruLayer?impacts.concat(ruLayer.impacts()):impacts):(ruLayer?impacts.concat(ruLayer.impacts()):impacts),{filter:mapFilter(),offline,validType,targets:allTrajectories()});}
+function renderImpacts(offline=stale()){if(replayMode)return;if(impactLayer)impactLayer.update(areaFilter&&!CAPTURE?areaFilter.applyImpacts(ruLayer?impacts.concat(ruLayer.impacts()):impacts):(ruLayer?impacts.concat(ruLayer.impacts()):impacts),{filter:mapFilter(),offline,validType,targets:allTrajectories()});trajectoryLayer?.scheduleDeclutter?.();}
 function ruButton(){
  const b=$('ru-toggle');if(!b||!ruLayer)return;const on=ruLayer.enabled,s=ruLayer.summary();
  b.setAttribute('aria-pressed',String(on));b.classList.toggle('is-on',on);

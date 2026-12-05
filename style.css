@@ -1381,7 +1381,9 @@ body.game-on .np-card{display:none}
 .route-panel{position:fixed;z-index:1200;right:14px;top:124px;width:min(320px,calc(100vw - 28px));max-height:min(46vh,420px);
   display:flex;flex-direction:column;padding:12px 12px 10px;border-radius:16px;color:#eef2f8;
   background:linear-gradient(160deg,rgba(28,34,48,.86),rgba(12,16,26,.9));border:1px solid rgba(255,255,255,.12);
-  box-shadow:0 18px 40px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.08);backdrop-filter:blur(14px) saturate(1.3);
+  box-shadow:0 18px 40px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.08);
+  -webkit-backdrop-filter:blur(14px) saturate(1.3);backdrop-filter:blur(14px) saturate(1.3);
+  background-clip:padding-box;overflow:hidden;isolation:isolate;outline:0;-webkit-tap-highlight-color:transparent;
   font:13px/1.35 system-ui,sans-serif}
 .route-panel[hidden]{display:none}
 .route-head{display:flex;align-items:center;gap:8px}
@@ -1399,6 +1401,8 @@ body.game-on .np-card{display:none}
 .route-list li.is-now span{font-weight:700}
 .route-list b{flex:none;width:42px;color:#cfd7e4;font-variant-numeric:tabular-nums}
 @media (max-width:760px){
-  .route-panel{left:10px;right:10px;width:auto;top:calc(env(safe-area-inset-top,0px) + 64px);bottom:auto;max-height:38vh}
+  /* на телефоні без blur: WebView малює світлі кути від підкладки під заокругленням */
+  .route-panel{left:10px;right:10px;width:auto;top:calc(env(safe-area-inset-top,0px) + 64px);bottom:auto;max-height:38vh;
+    -webkit-backdrop-filter:none;backdrop-filter:none;background:#121826;border-color:#2a3242;box-shadow:0 12px 28px rgba(0,0,0,.5)}
 }
 body.game-on .route-panel{display:none}

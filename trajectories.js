@@ -335,7 +335,8 @@ class TrajectoryLayer {
     this.leaders = L.layerGroup().addTo(map);
     let dt = null;
     const later = () => { clearTimeout(dt); dt = setTimeout(() => this.declutter(), 60); };
-    map.on('zoomend', later);
+    map.on('zoomend moveend', later);
+    this.scheduleDeclutter = later;   // інші шари (вибухи, ГПВ) кличуть після свого оновлення
     window.addEventListener('resize', later);
     /* «Маршрут цілі»: клік по значку — точка вильоту, пройдений шлях з часом кожної позиції, курс */
     map.createPane('trajectoryRoute');
@@ -374,6 +375,7 @@ class TrajectoryLayer {
       }
       clusters.push(group);
     }
+    const moved = [];                                 // [{o, dx, dy}] — для виносок
     for (const g of clusters) {
       if (g.length < 2) { const [o] = g; this.shift(o.m, o.m._amBase || [0, 0]); continue; }
       const cx = g.reduce((s, o) => s + o.x, 0) / g.length, cy = g.reduce((s, o) => s + o.y, 0) / g.length;
@@ -384,12 +386,77 @@ class TrajectoryLayer {
         const ang = (2 * Math.PI * (i % 10)) / cnt - Math.PI / 2 + layerNo * 0.3;
         const tx = cx + rr * Math.cos(ang), ty = cy + rr * Math.sin(ang);
         this.shift(o.m, [Math.round(tx - o.x), Math.round(ty - o.y)]);
-        const end = map.containerPointToLatLng([tx, ty]);
-        this.leaders.addLayer(L.polyline([o.ll, end], { pane: 'trajectoryLines', renderer: this.renderer, interactive: false,
-          color: '#e2e8f0', weight: 1, opacity: 0.55, dashArray: '2 3', className: 'traj-leader' }));
+        moved.push(o);
       });
       this.leaders.addLayer(L.circleMarker([map.containerPointToLatLng([cx, cy]).lat, map.containerPointToLatLng([cx, cy]).lng],
         { pane: 'trajectoryLines', renderer: this.renderer, interactive: false, radius: 3, color: '#e2e8f0', weight: 1, fillOpacity: 0.6, opacity: 0.7 }));
+    }
+    this.avoidObstacles(items, moved);
+    for (const o of new Set(moved)) {
+      const [dx, dy] = o.m._amShift || [0, 0], base = o.m._amBase || [0, 0];
+      if (Math.hypot(dx - base[0], dy - base[1]) < 3) continue;
+      const end = map.containerPointToLatLng([o.x + dx, o.y + dy]);
+      this.leaders.addLayer(L.polyline([o.ll, end], { pane: 'trajectoryLines', renderer: this.renderer, interactive: false,
+        color: '#e2e8f0', weight: 1, opacity: 0.55, dashArray: '2 3', className: 'traj-leader' }));
+    }
+  }
+
+  /**
+   * Значок цілі разом з її плашками (час, швидкість, підпис) не повинен лягати на інші об'єкти карти —
+   * вибухи/влучання з підписами, відключення світла, ППО тощо. Такі цілі відсуваються по спіралі
+   * на найближче вільне місце (з виноскою до справжньої позиції). Працює на будь-якому масштабі.
+   */
+  avoidObstacles(items, moved) {
+    const map = this.map, box = map.getContainer().getBoundingClientRect();
+    const own = new Set(items.map(o => o.m.getElement()));
+    const rectOf = el => {          // об'єднання прямокутників елемента й видимих нащадків (підписи часто виходять за значок)
+      let r = el.getBoundingClientRect(), l = r.left, t = r.top, rr = r.right, b = r.bottom;
+      for (const c of el.querySelectorAll('*')) {
+        const q = c.getBoundingClientRect();
+        if (!q.width || !q.height) continue;
+        l = Math.min(l, q.left); t = Math.min(t, q.top); rr = Math.max(rr, q.right); b = Math.max(b, q.bottom);
+      }
+      return { l: l - box.left, t: t - box.top, r: rr - box.left, b: b - box.top };
+    };
+    const obstacles = [];
+    for (const el of map.getContainer().querySelectorAll('.leaflet-marker-icon')) {
+      if (own.has(el) || el.closest('.leaflet-trajectoryRoute-pane')) continue;
+      if (!el.offsetWidth && !el.offsetHeight) continue;
+      const pane = el.closest('.leaflet-pane');
+      if (pane && getComputedStyle(pane).display === 'none') continue;
+      const r = rectOf(el);
+      if (r.r < 0 || r.b < 0 || r.l > box.width || r.t > box.height) continue;
+      obstacles.push({ l: r.l - 4, t: r.t - 4, r: r.r + 4, b: r.b + 4 });
+    }
+    if (!obstacles.length) return;
+    const hit = (a, b) => a.l < b.r && a.r > b.l && a.t < b.b && a.b > b.t;
+    const placed = [];               // значки вже розставлених цілей (без плашок — щоб огляд не «розлітався»)
+    for (const o of items) {
+      const el = o.m.getElement(); if (!el) continue;
+      const [sx, sy] = o.m._amShift || [0, 0];
+      const fr = rectOf(el), px = o.x + sx, py = o.y + sy;
+      const fp = { l: fr.l - px, t: fr.t - py, r: fr.r - px, b: fr.b - py };      // слід відносно центру значка
+      const at = (x, y) => ({ l: x + fp.l, t: y + fp.t, r: x + fp.r, b: y + fp.b });
+      const icon = (x, y) => ({ l: x - 20, t: y - 20, r: x + 20, b: y + 20 });
+      const free = (x, y) => !obstacles.some(q => hit(at(x, y), q)) && !placed.some(q => hit(icon(x, y), q));
+      let best = [px, py];
+      if (!free(px, py)) {
+        search: for (const rad of [36, 56, 78, 102, 128, 158, 190]) {
+          const steps = Math.max(12, Math.round(rad / 6));
+          for (let k = 0; k < steps; k++) {
+            // спершу в бік від найближчої перешкоди — менше стрибків
+            const a = (2 * Math.PI * k) / steps - Math.PI / 2;
+            const x = px + rad * Math.cos(a), y = py + rad * Math.sin(a);
+            if (x < 10 || y < 10 || x > box.width - 10 || y > box.height - 10) continue;
+            if (free(x, y)) { best = [x, y]; break search; }
+          }
+        }
+        if (best[0] !== px || best[1] !== py) {
+          this.shift(o.m, [Math.round(best[0] - o.x), Math.round(best[1] - o.y)]);
+          moved.push(o);
+        }
+      }
+      placed.push(icon(best[0], best[1]));
     }
   }
 
@@ -414,7 +481,7 @@ class TrajectoryLayer {
       const m = L.marker([p.lat, p.lon], { pane: 'trajectoryRoute', keyboard: false, interactive: false,
         icon: L.divIcon({ className: 'route-dot-wrap', html, iconSize: [18, 18], iconAnchor: [9, 9] }) });
       const t = Number.isFinite(p.at_ms) ? trajClock(p.at_ms) : (isLaunch && Number.isFinite(it.started_ms) ? trajClock(it.started_ms) : '');
-      m.bindTooltip(`${isLaunch ? 'Виліт · ' : isNow ? 'Зараз · ' : ''}${p.label}${t ? ' · ' + t : ''}`,
+      if (!isNow) m.bindTooltip(`${isLaunch ? 'Виліт · ' : ''}${p.label}${t ? ' · ' + t : ''}`,
         { permanent: true, direction: 'auto', offset: [10, 0], className: 'route-label', pane: 'trajectoryRoute' });
       this.routeLayer.addLayer(m);
     });
@@ -422,7 +489,7 @@ class TrajectoryLayer {
     if (!refresh) {
       const pts = route.concat(it.target ? [it.target] : []).map(p => [p.lat, p.lon]);
       const narrow = innerWidth <= 760;   // панель зверху (мобільний) або справа (десктоп)
-      const pad = narrow ? { paddingTopLeft: [30, 300], paddingBottomRight: [30, 120] } : { paddingTopLeft: [380, 80], paddingBottomRight: [360, 140] };
+      const pad = narrow ? { paddingTopLeft: [30, 290], paddingBottomRight: [30, 210] } : { paddingTopLeft: [380, 80], paddingBottomRight: [360, 140] };
       if (pts.length >= 2) map.flyToBounds(pts, { ...pad, maxZoom: 9, duration: 0.6 });
       else if (pts.length) map.flyTo(pts[0], Math.max(map.getZoom(), 8), { duration: 0.6 });
     }
@@ -467,6 +534,7 @@ class TrajectoryLayer {
     // iconAnchor вже містить «базовий» зсув (17 - base); прибираємо його й ставимо новий
     el.style.marginLeft = (-(a[0] + base[0]) + dx) + 'px';
     el.style.marginTop = (-(a[1] + base[1]) + dy) + 'px';
+    m._amShift = [dx, dy];
     const tip = m.getTooltip?.();
     if (tip) tip.options.offset = [dx, dy - 20];
   }
