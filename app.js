@@ -558,6 +558,9 @@ if(typeof AreaFilter==='function'){
  // межі областей вантажаться асинхронно — після них перемальовуємо з точним фільтром
  map?.on('civilboundariesloaded',()=>{areaFilter.cache.clear();areaFilter.boxes=null;if(areaFilter.active){renderTrajectories();renderImpacts();}});
 }
+/* «Зараз грає» — трек зі Spotify, як у сторіс бота (now-playing.js) */
+if(typeof NowPlayingWidget==='function'&&!CAPTURE&&$('np-toggle'))window.amNowPlaying=new NowPlayingWidget(API_BASE,{button:$('np-toggle'),storage});
+else if($('np-toggle'))$('np-toggle').hidden=true;
 if(map&&typeof ShelterLayer==='function')shelterLayer=new ShelterLayer(map,{button:$('shelter-toggle'),box:$('shelters'),storage});
 (()=>{const box=$('toward-me');if(!box)return;try{box.checked=storage?.getItem('am-toward')==='1'}catch{}
  box.onchange=()=>{try{storage?.setItem('am-toward',box.checked?'1':'0')}catch{}renderTrajectories();};})();
