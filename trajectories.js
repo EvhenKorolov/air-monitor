@@ -159,13 +159,27 @@ function normalizeTrajectory(raw, validType = t => t || 'general') {
   };
 }
 
-/** Маршрут цілі: точка вильоту → повідомлені позиції → поточна позиція (без дублів поспіль). */
+/** Маршрут цілі: точка вильоту → повідомлені позиції → поточна позиція.
+ *  Як і на бекенді (route_add): кроки ближчі за 6 км — те саме місце (райони одного міста), а повернення
+ *  до вже пройденої точки обрізає «петлю» — без зигзагів «Запоріжжя ↔ Шевчик ↔ Олександрівський». */
+const TRAJ_ROUTE_STEP_KM = 6;
 function trajRoute(it) {
-  const out = [];
-  const push = p => { if (p && !(out.length && trajSamePlace(out[out.length - 1], p))) out.push(p); };
-  push(it.launch);
-  for (const p of it.path || []) push(p);
-  push(it.current);
+  let out = [];
+  const add = (p, replace = false) => {
+    if (!p) return;
+    const back = out.findLastIndex ? out.findLastIndex(q => trajKm(q, p) < TRAJ_ROUTE_STEP_KM)
+      : out.map(q => trajKm(q, p) < TRAJ_ROUTE_STEP_KM).lastIndexOf(true);
+    if (back >= 0) {
+      out = out.slice(0, back + 1);
+      // поточна позиція замінює збіжну точку (крім точки вильоту), щоб «Зараз» показувало свіже місце й час
+      if (replace && !(back === 0 && out[0] === it.launch)) out[back] = { ...p, at_ms: Number.isFinite(p.at_ms) ? p.at_ms : it.at_ms, _now: true };
+      return;
+    }
+    out.push(replace ? { ...p, at_ms: Number.isFinite(p.at_ms) ? p.at_ms : it.at_ms, _now: true } : p);
+  };
+  add(it.launch);
+  for (const p of it.path || []) add(p);
+  add(it.current, true);
   return out;
 }
 
@@ -476,7 +490,7 @@ class TrajectoryLayer {
     if (from && it.target)
       L.polyline([[from.lat, from.lon], [it.target.lat, it.target.lon]], { ...base, color: v.color, weight: 2, opacity: 0.8, dashArray: '6 6' }).addTo(this.routeLayer);
     route.forEach((p, i) => {
-      const isLaunch = p === it.launch, isNow = i === route.length - 1 && !!it.current && trajSamePlace(p, it.current);
+      const isLaunch = p === it.launch, isNow = !!p._now;
       const html = `<span class="route-dot${isLaunch ? ' is-launch' : ''}${isNow ? ' is-now' : ''}" style="--c:${v.color}">${isLaunch ? '⬤' : i}</span>`;
       const m = L.marker([p.lat, p.lon], { pane: 'trajectoryRoute', keyboard: false, interactive: false,
         icon: L.divIcon({ className: 'route-dot-wrap', html, iconSize: [18, 18], iconAnchor: [9, 9] }) });
@@ -511,7 +525,7 @@ class TrajectoryLayer {
     }
     const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
     const rows = route.map((p, i) => {
-      const isLaunch = p === it.launch, isNow = i === route.length - 1 && !!it.current && trajSamePlace(p, it.current);
+      const isLaunch = p === it.launch, isNow = !!p._now;
       const t = Number.isFinite(p.at_ms) ? trajClock(p.at_ms) : (isLaunch && Number.isFinite(it.started_ms) ? trajClock(it.started_ms) : '—');
       return `<li class="${isLaunch ? 'is-launch' : isNow ? 'is-now' : ''}"><b>${t}</b><span>${isLaunch ? 'Виліт: ' : isNow ? 'Зараз: ' : ''}${esc(p.label)}</span></li>`;
     });
