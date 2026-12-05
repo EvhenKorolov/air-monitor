@@ -148,8 +148,25 @@ function normalizeTrajectory(raw, validType = t => t || 'general') {
     speed_measured: raw.speed_measured === true,
     sources: Array.isArray(raw.sources) ? raw.sources.filter(x => typeof x === 'string').slice(0, 6) : [],
     direction: typeof raw.direction === 'string' ? raw.direction : '',
-    snippet: typeof raw.snippet === 'string' ? raw.snippet : ''
+    snippet: typeof raw.snippet === 'string' ? raw.snippet : '',
+    // маршрут: послідовні повідомлені позиції цілі (бекенд, до 40 точок)
+    path: (Array.isArray(raw.path) ? raw.path : []).map(p => {
+      const q = trajPoint(p, 'waypoint');
+      if (!q) return null;
+      q.at_ms = Number(p.at_ms) || NaN;
+      return q;
+    }).filter(Boolean).slice(-40)
   };
+}
+
+/** Маршрут цілі: точка вильоту → повідомлені позиції → поточна позиція (без дублів поспіль). */
+function trajRoute(it) {
+  const out = [];
+  const push = p => { if (p && !(out.length && trajSamePlace(out[out.length - 1], p))) out.push(p); };
+  push(it.launch);
+  for (const p of it.path || []) push(p);
+  push(it.current);
+  return out;
 }
 
 function trajMatchesFilter(item, filter) {
@@ -320,6 +337,13 @@ class TrajectoryLayer {
     const later = () => { clearTimeout(dt); dt = setTimeout(() => this.declutter(), 60); };
     map.on('zoomend', later);
     window.addEventListener('resize', later);
+    /* «Маршрут цілі»: клік по значку — точка вильоту, пройдений шлях з часом кожної позиції, курс */
+    map.createPane('trajectoryRoute');
+    map.getPane('trajectoryRoute').style.zIndex = 635;
+    this.routeRenderer = L.svg({ pane: 'trajectoryRoute', padding: 0.5 });
+    this.routeLayer = L.layerGroup().addTo(map);
+    this.routeId = null;
+    map.on('click', () => this.hideRoute());
   }
 
   /**
@@ -367,6 +391,72 @@ class TrajectoryLayer {
       this.leaders.addLayer(L.circleMarker([map.containerPointToLatLng([cx, cy]).lat, map.containerPointToLatLng([cx, cy]).lng],
         { pane: 'trajectoryLines', renderer: this.renderer, interactive: false, radius: 3, color: '#e2e8f0', weight: 1, fillOpacity: 0.6, opacity: 0.7 }));
     }
+  }
+
+  showRoute(id, { refresh = false } = {}) {
+    const it = this.itemsById?.get(id);
+    if (!it) { if (refresh) this.hideRoute(); return; }
+    this.routeId = id;
+    const map = this.map, v = this.style(it.type, it), route = trajRoute(it);
+    this.routeLayer.clearLayers();
+    const base = { pane: 'trajectoryRoute', renderer: this.routeRenderer, interactive: false, lineCap: 'round', lineJoin: 'round' };
+    if (route.length >= 2) {
+      const ll = route.map(p => [p.lat, p.lon]);
+      L.polyline(ll, { ...base, color: v.color, weight: 9, opacity: 0.22 }).addTo(this.routeLayer);
+      L.polyline(ll, { ...base, color: v.color, weight: 3.5, opacity: 0.95, className: 'traj-route' }).addTo(this.routeLayer);
+    }
+    const from = it.current || it.launch;
+    if (from && it.target)
+      L.polyline([[from.lat, from.lon], [it.target.lat, it.target.lon]], { ...base, color: v.color, weight: 2, opacity: 0.8, dashArray: '6 6' }).addTo(this.routeLayer);
+    route.forEach((p, i) => {
+      const isLaunch = p === it.launch, isNow = i === route.length - 1 && !!it.current && trajSamePlace(p, it.current);
+      const html = `<span class="route-dot${isLaunch ? ' is-launch' : ''}${isNow ? ' is-now' : ''}" style="--c:${v.color}">${isLaunch ? '⬤' : i}</span>`;
+      const m = L.marker([p.lat, p.lon], { pane: 'trajectoryRoute', keyboard: false, interactive: false,
+        icon: L.divIcon({ className: 'route-dot-wrap', html, iconSize: [18, 18], iconAnchor: [9, 9] }) });
+      const t = Number.isFinite(p.at_ms) ? trajClock(p.at_ms) : (isLaunch && Number.isFinite(it.started_ms) ? trajClock(it.started_ms) : '');
+      m.bindTooltip(`${isLaunch ? 'Виліт · ' : isNow ? 'Зараз · ' : ''}${p.label}${t ? ' · ' + t : ''}`,
+        { permanent: true, direction: 'auto', offset: [10, 0], className: 'route-label', pane: 'trajectoryRoute' });
+      this.routeLayer.addLayer(m);
+    });
+    this.routePanel(it, route, v);
+    if (!refresh) {
+      const pts = route.concat(it.target ? [it.target] : []).map(p => [p.lat, p.lon]);
+      const narrow = innerWidth <= 760;   // панель зверху (мобільний) або справа (десктоп)
+      const pad = narrow ? { paddingTopLeft: [30, 300], paddingBottomRight: [30, 120] } : { paddingTopLeft: [380, 80], paddingBottomRight: [360, 140] };
+      if (pts.length >= 2) map.flyToBounds(pts, { ...pad, maxZoom: 9, duration: 0.6 });
+      else if (pts.length) map.flyTo(pts[0], Math.max(map.getZoom(), 8), { duration: 0.6 });
+    }
+  }
+
+  hideRoute() {
+    this.routeId = null;
+    this.routeLayer?.clearLayers();
+    if (this.panel) this.panel.hidden = true;
+  }
+
+  routePanel(it, route, v) {
+    if (!this.panel) {
+      this.panel = document.createElement('section');
+      this.panel.className = 'route-panel';
+      this.panel.setAttribute('aria-label', 'Маршрут цілі');
+      document.body.append(this.panel);
+    }
+    const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const rows = route.map((p, i) => {
+      const isLaunch = p === it.launch, isNow = i === route.length - 1 && !!it.current && trajSamePlace(p, it.current);
+      const t = Number.isFinite(p.at_ms) ? trajClock(p.at_ms) : (isLaunch && Number.isFinite(it.started_ms) ? trajClock(it.started_ms) : '—');
+      return `<li class="${isLaunch ? 'is-launch' : isNow ? 'is-now' : ''}"><b>${t}</b><span>${isLaunch ? 'Виліт: ' : isNow ? 'Зараз: ' : ''}${esc(p.label)}</span></li>`;
+    });
+    if (it.target) rows.push(`<li class="is-target"><b>→</b><span>${it.target.role === 'strike' ? 'Пуски по: ' : 'Курс на '}${esc(it.target.label)}</span></li>`);
+    const km = route.length >= 2 ? Math.round(route.slice(1).reduce((s, p, i) => s + trajKm(route[i], p), 0)) : 0;
+    const label = (this.types[it.type] || this.types.general || {}).label || 'Ціль';
+    this.panel.style.setProperty('--c', v.color);
+    this.panel.innerHTML = `<div class="route-head"><span class="route-badge">Маршрут</span><b>${esc(label)}${it.count ? ' ×' + it.count : ''}</b>
+      <button type="button" class="route-close" aria-label="Закрити">✕</button></div>
+      <div class="route-sub">${route.length ? `${route.length} ${route.length === 1 ? 'точка' : route.length < 5 ? 'точки' : 'точок'}` : 'позиції невідомі'}${km ? ' · пройдено ≈' + km + ' км' : ''}${it.launch ? '' : ' · точка вильоту невідома'}</div>
+      <ol class="route-list">${rows.join('')}</ol>`;
+    this.panel.querySelector('.route-close').onclick = () => this.hideRoute();
+    this.panel.hidden = false;
   }
 
   /** Зсунути значок на [dx, dy] px від справжньої точки (через відступи іконки — позицію Leaflet не чіпаємо). */
@@ -672,9 +762,13 @@ class TrajectoryLayer {
       const line = { pane: 'trajectoryLines', renderer: this.renderer, color: v.color, interactive: false, lineCap: 'round', lineJoin: 'round' };
 
       // Пройдений шлях: запуск → поточна позиція.
-      if (it.launch && it.current) {
-        L.polyline([[it.launch.lat, it.launch.lon], [it.current.lat, it.current.lon]],
+      const route = trajRoute(it);
+      if (route.length >= 2) {
+        L.polyline(route.map(p => [p.lat, p.lon]),
           { ...line, weight: 3, opacity: 0.85 * opacity, className: 'traj-passed' }).addTo(this.group);
+        for (const p of route.slice(1, -1))   // проміжні повідомлені точки
+          L.circleMarker([p.lat, p.lon], { pane: 'trajectoryLines', renderer: this.renderer, interactive: false, radius: 2.5,
+            color: v.color, weight: 1, fillColor: v.color, fillOpacity: 0.9 * opacity, opacity: 0.9 * opacity }).addTo(this.group);
       }
 
       // Курс: від останньої відомої точки до цілі / вектора.
@@ -699,16 +793,19 @@ class TrajectoryLayer {
 
       const mk = this.targetMarker(it, pos, heading, offsets[i], opacity, now);
       mk._amBase = offsets[i];
+      mk.on('click', e => { L.DomEvent.stop(e); this.showRoute(it.id); });
       this.markerById.set(it.id, mk);
       this.group.addLayer(mk);
       if (this.focusId === it.id && now - this.focusAt < 8000) this.highlight(mk);
     });
 
     this.stats = { targets: items.length, launches: sites.length };
+    this.itemsById = new Map(items.map(it => [it.id, it]));
     this.declutter();
+    if (this.routeId) this.showRoute(this.routeId, { refresh: true });
     this.syncLoop();
     return this.stats;
   }
 }
 
-if (typeof module !== 'undefined') module.exports = { normalizeTrajectory, groupLaunchSites, trajMatchesFilter, trajAgeOpacity, impactZone, IMPACT_ZONES };
+if (typeof module !== 'undefined') module.exports = { trajRoute, normalizeTrajectory, groupLaunchSites, trajMatchesFilter, trajAgeOpacity, impactZone, IMPACT_ZONES };
