@@ -1256,7 +1256,8 @@ body.is-card{background:radial-gradient(120% 80% at 20% 0%,color-mix(in srgb,var
 .is-card #map{height:100%!important}
 
 /* ── Game Mode (game.js) ── */
-body.game-on .leaflet-overlay-pane,body.game-on .leaflet-marker-pane,body.game-on .leaflet-tooltip-pane,body.game-on .leaflet-popup-pane,body.game-on .leaflet-shadow-pane{visibility:hidden}
+/* усі шари з реальними даними (зокрема власні панелі: заливки областей, траєкторії, вибухи, Росія) — ховаємо; лишається лише підкладка */
+body.game-on .leaflet-map-pane>.leaflet-pane:not(.leaflet-tile-pane){visibility:hidden}
 body.game-on .details-sheet,body.game-on #m-float,body.game-on #m-legend,body.game-on #m-sheet,body.game-on .m-sheet,body.game-on .leaflet-control-container,body.game-on .leaflet-top,body.game-on .leaflet-bottom{visibility:hidden}
 .am-game{position:fixed;inset:0;z-index:5000;outline:none;font-family:inherit;color:#e2e8f0;user-select:none;-webkit-user-select:none;touch-action:none}
 .am-game .g-canvas{position:absolute;inset:0;cursor:crosshair}
@@ -1291,3 +1292,7 @@ body.game-on .details-sheet,body.game-on #m-float,body.game-on #m-legend,body.ga
 .am-game .g-shop-row small{font-size:11.5px;color:#94a3b8}
 .am-game .g-shop-row button{white-space:nowrap}
 @media (max-width:600px){.am-game .g-stats{font-size:12px;gap:8px}.am-game .g-title{font-size:13px}.am-game .g-w{min-width:74px}}
+
+.am-game .g-w svg{display:block;margin:0 auto}
+.am-game .g-auto{border-style:dashed}
+.am-game .g-auto.is-on{border-style:solid;border-color:#35d878;box-shadow:0 0 12px rgba(53,216,120,.35);background:rgba(53,216,120,.12)}

@@ -21,14 +21,21 @@ const THREATS={
  kab:{label:'КАБ',color:'#ffd43b',speed:12,hp:2,reward:16,score:160,dmg:20,low:false,r:12},
  cruise:{label:'Крилата ракета',color:'#ff4f7b',speed:20,hp:3,reward:32,score:320,dmg:26,low:true,r:13},
  ballistic:{label:'Балістична ракета',color:'#c084fc',speed:48,hp:4,reward:60,score:600,dmg:40,low:false,r:14},
+ strat_avia:{label:'Стратегічний бомбардувальник',color:'#f87171',speed:9,hp:8,reward:220,score:2500,dmg:0,low:false,r:17},
 };
+/* Значок ЗРК (пускова установка на шасі) і лазера — власні малюнки замість емодзі */
+const SAM_SVG='<svg viewBox="0 0 32 24" width="22" height="18" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"><path d="M3 18h20l3-4h3v4"/><circle cx="7" cy="20" r="2"/><circle cx="13" cy="20" r="2"/><circle cx="23" cy="20" r="2"/><path d="M6 15l14-9 2 3-14 9z" fill="currentColor" fill-opacity=".25"/><path d="M9 13l14-9M11 16.5l14-9"/><path d="M20 6l3-2M22 9.5l3-2"/></g></svg>';
+const TURRET_SVG='<svg viewBox="0 0 32 24" width="22" height="18" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 21h20M9 21l2-5h10l2 5"/><path d="M11 16a5 5 0 0 1 10 0" fill="currentColor" fill-opacity=".25"/><path d="M19 12l9-5M19.6 14l9-5"/></g></svg>';
+const LASER_SVG='<svg viewBox="0 0 32 24" width="22" height="18" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="14" width="12" height="7" rx="1.5"/><path d="M9 14v-4l8-4 2 3-8 4"/><path d="M19 7.5L30 2" stroke-dasharray="2 2"/><circle cx="19" cy="7.5" r="1.3" fill="currentColor"/></g></svg>';
 
 /* Засоби (ігрові числа): range — км від найближчого об'єкта; vs — по яких цілях працює */
 const WEAPONS=[
  {id:'gun',name:'Кулемет',icon:'🔫',kind:'hitscan',range:36,dmg:1,cost:0,unlock:0,ammo:240,per:3,pack:[120,25],vs:['drone','jet_uav','kab','cruise'],chance:.75,cd:.12,hint:'Торкнись цілі поруч з об\'єктом'},
  {id:'flak',name:'Зенітна гармата',icon:'💥',kind:'shell',range:55,dmg:2,cost:0,unlock:160,ammo:30,per:1,pack:[20,40],vs:['drone','jet_uav','kab','cruise'],blast:7,cd:.45,hint:'Торкнись точки — снаряд вибухне там'},
- {id:'sam',name:'ЗРК ближньої дії',icon:'🚀',kind:'missile',range:90,dmg:3,cost:0,unlock:420,ammo:10,per:1,pack:[6,90],vs:['drone','jet_uav','kab','cruise'],speed:38,cd:.6,hint:'Торкнись цілі — ракета наведеться'},
- {id:'lr',name:'ЗРК дальньої дії',icon:'🛰',kind:'missile',range:190,dmg:6,cost:0,unlock:950,ammo:6,per:1,pack:[4,180],vs:['jet_uav','kab','cruise','ballistic'],speed:70,cd:.9,hint:'Єдиний засіб проти балістики'},
+ {id:'sam',name:'ЗРК ближньої дії',icon:'🎯',kind:'missile',range:90,dmg:3,cost:0,unlock:420,ammo:10,per:1,pack:[6,90],vs:['drone','jet_uav','kab','cruise'],speed:38,cd:.6,hint:'Торкнись цілі — ракета наведеться'},
+ {id:'lr',name:'ЗРК дальньої дії',icon:'🚀',svg:SAM_SVG,kind:'missile',range:190,dmg:6,cost:0,unlock:950,ammo:6,per:1,pack:[4,180],vs:['jet_uav','kab','cruise','ballistic','strat_avia'],speed:70,cd:.9,hint:'Єдиний засіб проти балістики'},
+ {id:'laser',name:'Бойовий лазер',icon:'🔆',svg:LASER_SVG,kind:'laser',range:1.5,dmg:1,cost:0,unlock:1100,ammo:2,per:1,pack:[1,420],vs:['drone','jet_uav','kab','cruise'],burn:0,recharge:.9,hint:'Торкнись міста — лазер захищає його в радіусі 1,5 км (автоматично)'},
+ {id:'turret',name:'Автотурель',icon:'🗼',svg:TURRET_SVG,kind:'turret',range:6,dmg:1,cost:0,unlock:300,ammo:3,per:1,pack:[2,140],vs:['drone','jet_uav','kab','cruise'],fire:.3,rounds:160,hint:'Торкнись біля міста (до 15 км) — турель сама стрілятиме на 6 км'},
  {id:'heli',name:'Гелікоптер',icon:'🚁',kind:'unit',range:16,dmg:1,cost:0,unlock:650,ammo:2,per:1,pack:[1,150],vs:['drone','jet_uav','cruise'],speed:9,life:32,fire:.35,hint:'Торкнись місця патрулювання'},
  {id:'jet',name:'Винищувач',icon:'✈',kind:'unit',range:26,dmg:2,cost:0,unlock:1300,ammo:2,per:1,pack:[1,260],vs:['drone','jet_uav','cruise','kab'],speed:30,life:26,fire:.5,hint:'Торкнись району — він сам знайде цілі'},
  {id:'mlrs',name:'РСЗО',icon:'🎆',kind:'strike',range:9999,cost:0,unlock:750,ammo:2,per:1,pack:[2,160],speed:55,hint:'Торкнись умовної пускової за краєм карти'},
@@ -103,9 +110,8 @@ class AirDefenseGame{
   document.body.classList.add('game-on');
   const m=this.map;this.saved={center:m.getCenter(),zoom:m.getZoom()};
   for(const h of ['dragging','touchZoom','doubleClickZoom','scrollWheelZoom','boxZoom','keyboard'])m[h]?.disable();
-  const A=this.A,wide=innerWidth>innerHeight,padLon=(A.e-A.w)*(wide?.42:.14);
   m.invalidateSize({animate:false});
-  m.fitBounds([[A.s,A.w],[A.n,A.e+padLon]],{paddingTopLeft:[20,wide?80:120],paddingBottomRight:[20,wide?110:120],animate:false});
+  this.fitField();
   const vb=m.getBounds();this.vb={s:vb.getSouth(),n:vb.getNorth(),w:vb.getWest(),e:vb.getEast()};
   this.buildUI();
   this.reset();
@@ -113,6 +119,9 @@ class AirDefenseGame{
   this.last=performance.now();this.raf=requestAnimationFrame(t=>this.loop(t));
   this.onResize=()=>this.resize();window.addEventListener('resize',this.onResize);this.resize();
  }
+ /* поле (область + схід, де пускові) — на весь екран; масштаб потім можна міняти */
+ fitField(){const A=this.A,wide=innerWidth>innerHeight,padLon=(A.e-A.w)*(wide?.42:.14);
+  this.map.fitBounds([[A.s,A.w],[A.n,A.e+padLon]],{paddingTopLeft:[20,wide?80:120],paddingBottomRight:[20,wide?110:120],animate:false});}
  close(){
   if(!this.open_)return;this.open_=false;cancelAnimationFrame(this.raf);
   window.removeEventListener('resize',this.onResize);
@@ -128,6 +137,7 @@ class AirDefenseGame{
   this.objects=this.makeObjects();this.launchers=this.makeLaunchers();
   this.inv={};for(const w of WEAPONS)this.inv[w.id]={unlocked:w.unlock===0,ammo:w.unlock===0?w.ammo:0};
   this.weapon='gun';this.threats=[];this.shots=[];this.units=[];this.fx=[];this.spawnQueue=[];
+  this.turrets=[];this.lasers=[];this.auto={};this.bombers=[];
   this.paused=true;this.levelKills=0;this.levelTotal=0;this.cool={};
   this.updateHUD();this.updateBar();
  }
@@ -140,6 +150,12 @@ class AirDefenseGame{
   const q=[];for(let i=0;i<n;i++)q.push({at:i*rnd(.7,1.6)/Math.min(2.2,1+L*.15),type:pick(types)});
   this.spawnQueue=q;this.waveClock=0;this.levelTotal+=n;
   this.ballisticOn=L>=4;
+  if(L>=3){const V=this.vb||this.A,dLat=V.n-V.s,dLon=V.e-V.w,nb=Math.min(3,1+Math.floor((L-3)/2));
+   for(let i=0;i<nb;i++){const north=Math.random()<.5;
+    const A=this.A,lonB=A.e+(Math.max(A.e,V.e)-A.e)*rnd(.25,.55);   /* між краєм області й краєм екрана — у зоні ЗРК дальньої дії */
+    this.bombers.push({lat:north?V.n-dLat*.03:V.s+dLat*.03,lon:lonB,dir:north?-1:1,hp:THREATS.strat_avia.hp+L,maxhp:THREATS.strat_avia.hp+L,
+     load:3+L,cool:rnd(3,6)+i*4,ang:0,type:'strat_avia',id:Math.random()});}
+   this.toast(`✈ Стратегічна авіація противника на підльоті (${nb}) — пуски крилатих ракет!`);}
   for(const l of this.launchers){l.cool=rnd(5,11)/Math.min(2,1+(L-4)*.2);}
   this.paused=false;this.toast(`🌊 Рівень ${L} · хвиля ${this.wave}/5`);
   this.updateHUD();
@@ -152,7 +168,7 @@ class AirDefenseGame{
    /* цілі з'являються біля країв видимої карти: схід, північ або південь */
    s=side<.55?{lat:rnd(V.s+dLat*.1,V.n-dLat*.1),lon:V.e-dLon*rnd(.01,.05)}:side<.8?{lat:V.n-dLat*rnd(.01,.05),lon:rnd(V.w+dLon*.35,V.e)}:{lat:V.s+dLat*rnd(.01,.05),lon:rnd(V.w+dLon*.35,V.e)};}
   const hpMul=1+Math.floor((L-1)/2)*.5;
-  this.threats.push({type,lat:s.lat,lon:s.lon,sx:s.lat,sy:s.lon,tlat:target.lat+rnd(-.03,.03),tlon:target.lon+rnd(-.05,.05),
+  this.threats.push({type,lat:s.lat,lon:s.lon,sx:s.lat,sy:s.lon,tlat:target.lat+rnd(-.008,.008),tlon:target.lon+rnd(-.012,.012),
    speed:T.speed*(1+.1*(L-1))*rnd(.85,1.15),hp:Math.ceil(T.hp*hpMul),maxhp:Math.ceil(T.hp*hpMul),trail:[],wob:rnd(0,6.28),id:Math.random()});
  }
 
@@ -170,6 +186,26 @@ class AirDefenseGame{
   if(this.ballisticOn)for(const l of this.launchers){if(!l.alive)continue;l.cool-=dt;if(l.cool<=0&&this.spawnQueue.length+this.threats.length>0){l.cool=rnd(7,13);this.spawn('ballistic',{lat:l.lat,lon:l.lon});this.fx.push({k:'launch',lat:l.lat,lon:l.lon,t:0,life:.8});this.toast('⚠ Пуск балістики! Удар у відповідь — РСЗО або балістичний удар');}}
   for(const k in this.cool)this.cool[k]=Math.max(0,this.cool[k]-dt);
   const kpl=this.kmPerLon();
+  /* стратегічна авіація: летить уздовж східного краю й пускає крилаті ракети */
+  for(const b of this.bombers){
+   const V=this.vb||this.A,dLat=V.n-V.s;b.lat+=b.dir*THREATS.strat_avia.speed*dt/KM_LAT*.6;b.lon-=.02*dt;b.ang=b.dir>0?0:Math.PI;
+   b.cool-=dt;if(b.cool<=0&&b.load>0){b.cool=rnd(2.2,4);b.load--;this.spawn('cruise',{lat:b.lat,lon:b.lon});this.fx.push({k:'launch',lat:b.lat,lon:b.lon,t:0,life:.6});}
+   if(b.lat>V.n+dLat*.15||b.lat<V.s-dLat*.15)b.gone=true;
+  }
+  this.bombers=this.bombers.filter(b=>!b.gone&&!b.dead);
+  /* автотурелі */
+  for(const t of this.turrets){t.cd=Math.max(0,t.cd-dt);if(t.cd>0||t.rounds<=0)continue;const W=WEAPONS.find(w=>w.id==='turret');
+   const th=this.threats.filter(x=>W.vs.includes(x.type)&&this.distKm(t,x)<=W.range).sort((a,b)=>this.distKm(t,a)-this.distKm(t,b))[0];
+   if(th){t.cd=W.fire;t.rounds--;this.fx.push({k:'tracer',a:t,b:{lat:th.lat,lon:th.lon},t:0,life:.12,c:'#fcd34d'});if(Math.random()<.55)this.damage(th,W.dmg);}}
+  this.turrets=this.turrets.filter(t=>t.rounds>0||(t.empty=(t.empty||0)+dt)<4);
+  /* бойові лазери на містах: «пропалюють» ціль за burn с, потім заряджаються */
+  for(const lz of this.lasers){const W=WEAPONS.find(w=>w.id==='laser'),o=lz.obj;if(o.hp<=0)continue;
+   lz.charge=Math.max(0,lz.charge-dt);
+   if(lz.target&&(lz.target.dead||!this.threats.includes(lz.target)||this.distKm(o,lz.target)>W.range))lz.target=null;
+   if(!lz.target&&lz.charge<=0){lz.target=this.threats.filter(x=>W.vs.includes(x.type)&&this.distKm(o,x)<=W.range)[0]||null;lz.burn=0;}
+   /* ціль на швидкості проходить 1,5 км за частки секунди — лазер «пропалює» одразу, промінь видно ще 0,3 с */
+   if(lz.target){const th=lz.target;lz.beam={lat:th.lat,lon:th.lon,t:.3};this.damage(th,99);lz.target=null;lz.charge=W.recharge;}
+   if(lz.beam){lz.beam.t-=dt;if(lz.beam.t<=0)lz.beam=null;}}
   /* цілі */
   for(const th of this.threats){
    const dy=(th.tlat-th.lat)*KM_LAT,dx=(th.tlon-th.lon)*kpl,d=Math.hypot(dx,dy);
@@ -189,7 +225,7 @@ class AirDefenseGame{
   this.threats=this.threats.filter(x=>!x.hit&&!x.dead);
   /* снаряди */
   for(const s of this.shots){
-   if(s.kind==='missile'&&s.target&&!s.target.dead&&this.threats.includes(s.target)){s.tlat=s.target.lat;s.tlon=s.target.lon;}
+   if(s.kind==='missile'&&s.target&&!s.target.dead&&(this.threats.includes(s.target)||this.bombers.includes(s.target))){s.tlat=s.target.lat;s.tlon=s.target.lon;}
    const dy=(s.tlat-s.lat)*KM_LAT,dx=(s.tlon-s.lon)*kpl,d=Math.hypot(dx,dy),st=s.speed*dt;
    s.trail.push([s.lat,s.lon]);if(s.trail.length>18)s.trail.shift();
    if(d<=st||d<1){s.done=true;this.impact(s);continue;}
@@ -199,7 +235,8 @@ class AirDefenseGame{
   /* авіація */
   for(const u of this.units){
    u.life-=dt;u.cd=Math.max(0,u.cd-dt);const W=WEAPONS.find(w=>w.id===u.w);
-   const prey=this.threats.filter(t=>W.vs.includes(t.type)).sort((a,b)=>this.distKm(u,a)-this.distKm(u,b))[0];
+   const pool=u.w==='jet'?[...this.threats.filter(t=>W.vs.includes(t.type)),...this.bombers]:this.threats.filter(t=>W.vs.includes(t.type));
+   const prey=pool.sort((a,b)=>this.distKm(u,a)-this.distKm(u,b))[0];
    const goal=prey&&this.distKm(u,prey)<W.range*3?prey:{lat:u.plat+Math.sin(u.life)*.08,lon:u.plon+Math.cos(u.life)*.12};
    const dy=(goal.lat-u.lat)*KM_LAT,dx=(goal.lon-u.lon)*kpl,d=Math.hypot(dx,dy)||1,st=Math.min(d,W.speed*dt);
    u.lat+=dy/d*st/KM_LAT;u.lon+=dx/d*st/kpl;u.ang=Math.atan2(dx,dy);
@@ -210,11 +247,15 @@ class AirDefenseGame{
   if(this.shake)this.shake=Math.max(0,this.shake-dt);
   /* кінець хвилі / гри */
   if(!this.objects.some(o=>o.hp>0))return this.gameOver();
-  if(!this.spawnQueue.length&&!this.threats.length&&!this.shots.some(s=>s.kind!=='strike'))this.waveDone();
+  if(!this.spawnQueue.length&&!this.threats.length&&!this.bombers.some(b=>b.load>0)&&!this.shots.some(s=>s.kind!=='strike')){this.bombers=[];this.waveDone();}
   this.updateHUD();
  }
  damage(th,n){
   if(th.dead)return;th.hp-=n;
+  if(this.bombers.includes(th)){this.fx.push({k:'spark',lat:th.lat,lon:th.lon,t:0,life:.25});
+   if(th.hp<=0){th.dead=true;const T=THREATS.strat_avia;this.kills++;this.score+=T.score*this.level;this.money+=T.reward;
+    this.fx.push({k:'boom',lat:th.lat,lon:th.lon,t:0,life:1.4,big:true});this.fx.push({k:'float',lat:th.lat,lon:th.lon,t:0,life:1.5,txt:`Бомбардувальник збито! +${T.reward}₴`});}
+   return;}
   this.fx.push({k:'spark',lat:th.lat,lon:th.lon,t:0,life:.25});
   if(th.hp<=0){
    th.dead=true;const T=THREATS[th.type];
@@ -238,7 +279,7 @@ class AirDefenseGame{
    for(const th of [...this.threats])if(W.vs.includes(th.type)&&this.distKm(th,{lat:s.tlat,lon:s.tlon})<=W.blast)this.damage(th,W.dmg);
    return;
   }
-  if(s.target&&!s.target.dead&&this.threats.includes(s.target)){
+  if(s.target&&!s.target.dead&&(this.threats.includes(s.target)||this.bombers.includes(s.target))){
    this.fx.push({k:'flak',lat:s.tlat,lon:s.tlon,t:0,life:.5});
    if(Math.random()<.9)this.damage(s.target,W.dmg);
   }
@@ -276,7 +317,8 @@ class AirDefenseGame{
  nearestObject(p){return this.objects.filter(o=>o.hp>0).sort((a,b)=>this.distKm(p,a)-this.distKm(p,b))[0];}
  pickThreat(x,y,W){
   let best=null,bd=46;
-  for(const th of this.threats){if(W&&!W.vs.includes(th.type))continue;const p=this.pt(th.lat,th.lon),d=Math.hypot(p.x-x,p.y-y);if(d<bd){bd=d;best=th;}}
+  const pool=W&&W.vs.includes('strat_avia')?[...this.threats,...this.bombers]:this.threats;
+  for(const th of pool){if(W&&!W.vs.includes(th.type))continue;const p=this.pt(th.lat,th.lon),d=Math.hypot(p.x-x,p.y-y);if(d<bd){bd=d;best=th;}}
   return best;
  }
  tap(x,y){
@@ -292,6 +334,17 @@ class AirDefenseGame{
    const from=this.objects[0];this.use(W);
    this.shots.push({kind:'strike',w:W.id,lat:from.lat,lon:from.lon,tlat:p.lat,tlon:p.lon,speed:W.speed,trail:[]});
    this.toast(`${W.icon} ${W.name}: пуск!`);return;
+  }
+  if(W.kind==='laser'){
+   const sd=o=>{const q=this.pt(o.lat,o.lon);return Math.hypot(q.x-x,q.y-y);};
+   const o=this.objects.filter(z=>z.hp>0).sort((a,b)=>sd(a)-sd(b))[0];
+   if(!o||sd(o)>60)return this.toast('Торкнись міста, щоб поставити лазер');
+   if(this.lasers.some(l=>l.obj===o))return this.toast(`На місті ${o.name} лазер уже стоїть`);
+   this.use(W);this.lasers.push({obj:o,charge:0,burn:0,target:null});this.toast(`${W.icon} Лазер захищає ${o.name} (радіус 1,5 км)`);return;
+  }
+  if(W.kind==='turret'){
+   const o=this.nearestObject(p);if(!o||this.distKm(o,p)>15)return this.toast('Турель ставиться по периметру міста — до 15 км від нього');
+   this.use(W);this.turrets.push({lat:p.lat,lon:p.lon,cd:0,rounds:W.rounds,obj:o});this.toast(`${W.icon} Турель біля ${o.name}: ${W.rounds} пострілів`);return;
   }
   if(W.kind==='unit'){
    if(!inside(p.lat,p.lon,this.A.rings))return this.toast('Патрулювати можна лише над своєю областю');
@@ -314,7 +367,17 @@ class AirDefenseGame{
    this.shots.push({kind:'missile',w:W.id,lat:o.lat,lon:o.lon,tlat:th.lat,tlon:th.lon,target:th,speed:W.speed,trail:[]});
   }
  }
- use(W){this.inv[W.id].ammo-=W.per;this.cool[W.id]=W.cd||0;this.updateBar();}
+ use(W){this.inv[W.id].ammo-=W.per;this.cool[W.id]=W.cd||0;this.autoRefill(W);this.updateBar();}
+ /* автопоповнення: коли боєприпасів мало — докуповує пакет, якщо вистачає грошей */
+ autoRefill(W){
+  if(!this.auto[W.id])return;const inv=this.inv[W.id],low=Math.max(W.per,Math.ceil(W.pack[0]*.25));
+  let bought=0;while(inv.ammo<low&&this.money>=W.pack[1]&&bought<3){this.money-=W.pack[1];inv.ammo+=W.pack[0];bought++;}
+  if(bought){this.toast(`♻ ${W.name}: докуплено +${W.pack[0]*bought} за ${W.pack[1]*bought}₴`);this.updateHUD();}
+  else if(inv.ammo<low&&this.money<W.pack[1])this.toast(`♻ Не вистачає ₴ на автопоповнення (${W.pack[1]}₴)`);
+ }
+ toggleAuto(){const W=WEAPONS.find(w=>w.id===this.weapon);if(!this.inv[W.id].unlocked)return;this.auto[W.id]=!this.auto[W.id];
+  this.toast(this.auto[W.id]?`♻ Автопоповнення «${W.name}» увімкнено: +${W.pack[0]} за ${W.pack[1]}₴, коли лишається мало`:`Автопоповнення «${W.name}» вимкнено`);
+  this.autoRefill(W);this.updateBar();}
 
  /* ── малювання ── */
  pt(lat,lon){const p=this.map.latLngToContainerPoint([lat,lon]);return {x:p.x+this.mapOff.x,y:p.y+this.mapOff.y};}
@@ -341,10 +404,28 @@ class AirDefenseGame{
   /* об'єкти */
   for(const o of this.objects){const p=this.pt(o.lat,o.lon),alive=o.hp>0,c=o.hp>60?'#35d878':o.hp>30?'#ffc928':'#ff3b3b';
    const W0=WEAPONS.find(w=>w.id===this.weapon);
-   if(alive&&W0&&W0.range<999){const rr=Math.abs(this.pt(o.lat+W0.range/KM_LAT,o.lon).y-p.y);g.setLineDash([4,6]);g.strokeStyle='rgba(125,211,252,.25)';g.lineWidth=1;g.beginPath();g.arc(p.x,p.y,rr,0,7);g.stroke();g.setLineDash([]);}
+   if(alive&&W0&&W0.kind==='turret'){const rr=Math.abs(this.pt(o.lat+15/KM_LAT,o.lon).y-p.y);g.setLineDash([2,5]);g.strokeStyle='rgba(252,211,77,.35)';g.lineWidth=1;g.beginPath();g.arc(p.x,p.y,rr,0,7);g.stroke();g.setLineDash([]);}
+   else if(alive&&W0&&W0.range<999){const rr=Math.abs(this.pt(o.lat+W0.range/KM_LAT,o.lon).y-p.y);g.setLineDash([4,6]);g.strokeStyle='rgba(125,211,252,.25)';g.lineWidth=1;g.beginPath();g.arc(p.x,p.y,rr,0,7);g.stroke();g.setLineDash([]);}
    g.fillStyle=alive?c:'#475569';g.shadowColor=c;g.shadowBlur=alive?14:0;g.beginPath();g.arc(p.x,p.y,6,0,7);g.fill();g.shadowBlur=0;
    g.font='700 11px system-ui';g.textAlign='center';g.fillStyle='#e2e8f0';g.fillText(o.name,p.x,p.y-12);
    g.fillStyle='rgba(15,23,42,.8)';g.fillRect(p.x-18,p.y+10,36,4);g.fillStyle=c;g.fillRect(p.x-18,p.y+10,36*o.hp/100,4);}
+  /* лазери на містах */
+  for(const lz of this.lasers){const o=lz.obj,p=this.pt(o.lat,o.lon),rr=Math.max(3,Math.abs(this.pt(o.lat+1.5/KM_LAT,o.lon).y-p.y));
+   g.strokeStyle=o.hp>0?'rgba(244,114,182,.75)':'rgba(100,116,139,.5)';g.lineWidth=1.5;g.beginPath();g.arc(p.x,p.y,rr,0,7);g.stroke();
+   g.fillStyle='#f472b6';g.beginPath();g.arc(p.x+8,p.y-8,3,0,7);g.fill();
+   if(lz.beam){const q=this.pt(lz.beam.lat,lz.beam.lon);g.globalAlpha=Math.min(1,lz.beam.t/.15);g.save();g.strokeStyle='rgba(244,114,182,.55)';g.lineWidth=6;g.shadowColor='#f472b6';g.shadowBlur=18;
+    g.beginPath();g.moveTo(p.x+8,p.y-8);g.lineTo(q.x,q.y);g.stroke();g.strokeStyle='rgba(255,255,255,.95)';g.lineWidth=2;g.stroke();g.restore();g.globalAlpha=1;}}
+  /* автотурелі */
+  for(const t of this.turrets){const p=this.pt(t.lat,t.lon);g.globalAlpha=t.rounds>0?1:.4;
+   g.fillStyle='rgba(12,16,24,.9)';g.strokeStyle='#fcd34d';g.lineWidth=1.5;g.beginPath();g.rect(p.x-6,p.y-6,12,12);g.fill();g.stroke();
+   g.beginPath();g.moveTo(p.x,p.y);g.lineTo(p.x+7,p.y-7);g.stroke();
+   g.fillStyle='#fcd34d';g.fillRect(p.x-8,p.y+9,16*Math.min(1,t.rounds/160),2);g.globalAlpha=1;}
+  /* стратегічна авіація */
+  for(const b of this.bombers){const T=THREATS.strat_avia,p=this.pt(b.lat,b.lon);
+   g.fillStyle='rgba(12,16,24,.85)';g.strokeStyle=T.color;g.lineWidth=2;g.shadowColor=T.color;g.shadowBlur=16;g.beginPath();g.arc(p.x,p.y,T.r,0,7);g.fill();g.stroke();g.shadowBlur=0;
+   const img=this.imgs.strat_avia;if(img.complete&&img.naturalWidth){g.save();g.translate(p.x,p.y);g.rotate(b.ang);g.drawImage(img,-T.r*.85,-T.r*.85,T.r*1.7,T.r*1.7);g.restore();}
+   g.font='700 10px system-ui';g.textAlign='center';g.fillStyle='#fecaca';g.fillText(`бомбардувальник · ракет: ${b.load}`,p.x,p.y-T.r-6);
+   g.fillStyle='rgba(15,23,42,.85)';g.fillRect(p.x-16,p.y+T.r+3,32,3);g.fillStyle=T.color;g.fillRect(p.x-16,p.y+T.r+3,32*b.hp/b.maxhp,3);}
   /* цілі */
   for(const th of this.threats){const T=THREATS[th.type],p=this.pt(th.lat,th.lon);
    g.strokeStyle=T.color;g.globalAlpha=.55;g.lineWidth=2;g.setLineDash([5,5]);g.beginPath();th.trail.forEach(([la,lo],i)=>{const q=this.pt(la,lo);i?g.lineTo(q.x,q.y):g.moveTo(q.x,q.y);});g.stroke();g.setLineDash([]);g.globalAlpha=1;
@@ -384,16 +465,38 @@ class AirDefenseGame{
    <canvas class="g-canvas"></canvas>
    <div class="g-top glass-tip"><div class="g-title">🎮 Оборона: <b>${this.A.name}</b></div>
     <div class="g-stats"><span>Рівень <b data-k="level"></b></span><span>Хвиля <b data-k="wave"></b>/5</span><span>⭐ <b data-k="score"></b></span><span>💰 <b data-k="money"></b>₴</span><span>🎯 <b data-k="kills"></b></span></div>
-    <div class="g-actions"><button data-a="pause" title="Пауза">⏸</button><button data-a="shop" title="Магазин">🛒</button><button data-a="exit" title="Вийти">✕</button></div></div>
+    <div class="g-actions"><button data-a="zin" title="Наблизити">＋</button><button data-a="zout" title="Віддалити">－</button><button data-a="fit" title="Уся область">⤢</button><button data-a="pause" title="Пауза">⏸</button><button data-a="shop" title="Магазин">🛒</button><button data-a="exit" title="Вийти">✕</button></div></div>
    <div class="g-bar"></div><div class="g-toast" hidden></div><div class="g-panel" hidden></div>`;
   document.body.append(root);this.root=root;
   this.cv=root.querySelector('.g-canvas');this.ctx=this.cv.getContext('2d');
-  const tapH=e=>{const t=e.changedTouches?.[0]||e;this.tap(t.clientX,t.clientY);e.preventDefault();};
-  this.cv.addEventListener('pointerdown',tapH);
+  /* дотик = постріл; перетягування — рух карти; два пальці або коліщатко — масштаб */
+  const ptrs=new Map();let drag=null,pinch=null;
+  const zoomAt=(x,y,dz)=>{const m=this.map,z=clamp(m.getZoom()+dz,m.getMinZoom()||4,Math.min(13,m.getMaxZoom()||18));
+   if(z!==m.getZoom())m.setZoomAround(L.point(x-this.mapOff.x,y-this.mapOff.y),z,{animate:false});};
+  this.zoomAt=zoomAt;
+  this.cv.addEventListener('pointerdown',e=>{this.cv.setPointerCapture?.(e.pointerId);ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
+   if(ptrs.size===1)drag={x:e.clientX,y:e.clientY,sx:e.clientX,sy:e.clientY,moved:false};
+   if(ptrs.size===2){const [a,b]=[...ptrs.values()];pinch={d:Math.hypot(a.x-b.x,a.y-b.y)};drag=null;}
+   e.preventDefault();});
+  this.cv.addEventListener('pointermove',e=>{if(!ptrs.has(e.pointerId))return;ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
+   if(pinch&&ptrs.size>=2){const [a,b]=[...ptrs.values()],d=Math.hypot(a.x-b.x,a.y-b.y);
+    if(d/pinch.d>1.35||d/pinch.d<.74){zoomAt((a.x+b.x)/2,(a.y+b.y)/2,d>pinch.d?1:-1);pinch.d=d;}return;}
+   if(drag){const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
+    if(!drag.moved&&Math.hypot(e.clientX-drag.sx,e.clientY-drag.sy)>9)drag.moved=true;
+    if(drag.moved){this.map.panBy([-dx,-dy],{animate:false});drag.x=e.clientX;drag.y=e.clientY;}}});
+  const up=e=>{if(!ptrs.has(e.pointerId))return;ptrs.delete(e.pointerId);
+   if(drag&&!drag.moved&&!pinch)this.tap(e.clientX,e.clientY);
+   if(ptrs.size<2)pinch=null;if(!ptrs.size)drag=null;};
+  this.cv.addEventListener('pointerup',up);this.cv.addEventListener('pointercancel',e=>{ptrs.delete(e.pointerId);drag=null;pinch=null;});
+  this.cv.addEventListener('wheel',e=>{e.preventDefault();zoomAt(e.clientX,e.clientY,e.deltaY<0?1:-1);},{passive:false});
   root.querySelector('[data-a=pause]').onclick=()=>{if(!this.root.querySelector('.g-panel').hidden)return;this.paused=true;this.panel('<h3>⏸ Пауза</h3>',[['▶ Продовжити',()=>{this.paused=false;}],['🛒 Магазин',()=>this.shop(()=>{this.paused=false;})]]);};
   root.querySelector('[data-a=shop]').onclick=()=>{if(!this.root.querySelector('.g-panel').hidden)return;const was=this.paused;this.paused=true;this.shop(()=>{this.paused=was&&this.wave>0?was:false;if(this.wave===0)this.paused=true;});};
   root.querySelector('[data-a=exit]').onclick=()=>this.close();
-  this.keyH=e=>{if(e.key==='Escape')this.close();const n=+e.key;if(n>=1&&n<=WEAPONS.length)this.selectWeapon(WEAPONS[n-1].id);};
+  root.querySelector('[data-a=zin]').onclick=()=>zoomAt(innerWidth/2,innerHeight/2,1);
+  root.querySelector('[data-a=zout]').onclick=()=>zoomAt(innerWidth/2,innerHeight/2,-1);
+  root.querySelector('[data-a=fit]').onclick=()=>this.fitField();
+  this.keyH=e=>{if(e.key==='Escape')this.close();if(e.key==='+'||e.key==='=')zoomAt(innerWidth/2,innerHeight/2,1);if(e.key==='-')zoomAt(innerWidth/2,innerHeight/2,-1);
+   if(e.key==='r'||e.key==='к')this.toggleAuto();const n=e.key==='0'?10:+e.key;if(n>=1&&n<=WEAPONS.length)this.selectWeapon(WEAPONS[n-1].id);};
   root.tabIndex=-1;root.addEventListener('keydown',this.keyH);root.focus();
  }
  selectWeapon(id){const inv=this.inv[id];if(!inv.unlocked)return this.toast('Засіб ще не відкрито — загляни в магазин 🛒');this.weapon=id;this.updateBar();this.toast(WEAPONS.find(w=>w.id===id).hint);}
@@ -401,8 +504,12 @@ class AirDefenseGame{
   const bar=this.root?.querySelector('.g-bar');if(!bar)return;
   bar.replaceChildren(...WEAPONS.map((w,i)=>{const inv=this.inv[w.id],b=document.createElement('button');
    b.className='g-w'+(this.weapon===w.id?' is-on':'')+(inv.unlocked?'':' is-locked');b.title=w.hint;
-   b.innerHTML=`<span class="g-wi">${w.icon}</span><span class="g-wn">${w.name}</span><span class="g-wa">${inv.unlocked?inv.ammo:'🔒 '+w.unlock+'₴'}</span>`;
+   b.innerHTML=`<span class="g-wi">${w.svg||w.icon}</span><span class="g-wn">${w.name}</span><span class="g-wa">${inv.unlocked?inv.ammo+(this.auto[w.id]?' ♻':''):'🔒 '+w.unlock+'₴'}</span>`;
    b.onclick=()=>this.selectWeapon(w.id);return b;}));
+  const W=WEAPONS.find(w=>w.id===this.weapon),a=document.createElement('button');
+  a.className='g-w g-auto'+(this.auto[W.id]?' is-on':'');a.title='Автопоповнення боєприпасів для вибраного засобу';
+  a.innerHTML=`<span class="g-wi">♻</span><span class="g-wn">Автопоповнення</span><span class="g-wa">${this.auto[W.id]?'увімк.':'вимк.'} · ${W.pack[1]}₴</span>`;
+  a.onclick=()=>this.toggleAuto();bar.prepend(a);
  }
  updateHUD(){
   if(!this.root)return;const set=(k,v)=>{const el=this.root.querySelector(`[data-k=${k}]`);if(el)el.textContent=v;};
@@ -417,14 +524,14 @@ class AirDefenseGame{
  showIntro(){
   this.panel(`<h3>🎮 Game Mode — оборона області</h3>
    <p>Вигадані хвилі цілей летять на об'єкти в області <b>${this.A.name}</b>. Збивай їх, заробляй ₴ і відкривай нові засоби. На рівні 5 хвиль; щоб пройти рівень, збий щонайменше 60% цілей.</p>
-   <p class="g-note">Обери засіб унизу (або клавіші 1–8) і торкайся карти. З 4-го рівня з умовних пускових за краєм карти стартує балістика — її збиває лише ЗРК дальньої дії, а пускові можна знищити РСЗО чи балістичним ударом. Це гра: цілі й характеристики вигадані, реальні дані моніторингу на час гри приховано.</p>
+   <p class="g-note">Обери засіб унизу (клавіші 1–0) і торкайся карти. Карту можна рухати перетягуванням і масштабувати коліщатком, двома пальцями або кнопками ＋/－; ♻ — автопоповнення боєприпасів вибраного засобу (клавіша R). З 3-го рівня прилітає стратегічна авіація з крилатими ракетами — її можуть збити винищувач і ЗРК дальньої дії. З 4-го рівня з умовних пускових за краєм карти стартує балістика — її збиває лише ЗРК дальньої дії, а пускові можна знищити РСЗО чи балістичним ударом. Це гра: цілі й характеристики вигадані, реальні дані моніторингу на час гри приховано.</p>
    <p class="g-note">Рекорд: ${this.best.toLocaleString('uk')}</p>`,[['▶ Почати',()=>this.startWave()],['✕ Вийти',()=>this.close()]]);
  }
  shop(done){
   const render=()=>{
    const rows=WEAPONS.map(w=>{const inv=this.inv[w.id];
-    if(!inv.unlocked)return `<div class="g-shop-row"><span>${w.icon} ${w.name}<small>${w.hint}</small></span><button data-u="${w.id}" ${this.money<w.unlock?'disabled':''}>Відкрити · ${w.unlock}₴</button></div>`;
-    return `<div class="g-shop-row"><span>${w.icon} ${w.name}<small>є: ${inv.ammo}</small></span><button data-b="${w.id}" ${this.money<w.pack[1]?'disabled':''}>+${w.pack[0]} · ${w.pack[1]}₴</button></div>`;}).join('');
+    if(!inv.unlocked)return `<div class="g-shop-row"><span>${w.svg?'':w.icon} ${w.name}<small>${w.hint}</small></span><button data-u="${w.id}" ${this.money<w.unlock?'disabled':''}>Відкрити · ${w.unlock}₴</button></div>`;
+    return `<div class="g-shop-row"><span>${w.svg?'':w.icon} ${w.name}<small>є: ${inv.ammo}</small></span><button data-b="${w.id}" ${this.money<w.pack[1]?'disabled':''}>+${w.pack[0]} · ${w.pack[1]}₴</button></div>`;}).join('');
    const dmg=this.objects.some(o=>o.hp>0&&o.hp<100);
    this.panel(`<h3>🛒 Магазин · 💰 ${this.money}₴</h3><div class="g-shop">${rows}
     <div class="g-shop-row"><span>🛠 Ремонт об'єктів<small>+40 міцності кожному</small></span><button data-r="1" ${!dmg||this.money<120?'disabled':''}>120₴</button></div></div>`,[['Готово',()=>{this.updateBar();this.updateHUD();done?.();}]]);
