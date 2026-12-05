@@ -46,10 +46,14 @@ function soundTypes(state){
  if(listed.length)return [...new Set(listed)];
  return [SOUND_PRIORITY.includes(state.threat_type)&&state.threat_type!=='clear'?state.threat_type:'general'];
 }
+/* Тривога у вибраній області: початок → «Повітряна тривога» (+ «балістика», якщо оголошена), кінець → «Відбій».
+   Типи загроз з тексту оголошень області окремо не озвучуються — назви звучать для цілей, видимих на карті. */
 function warningSoundChanges(before,after,oldPublic=[],newPublic=[]){
  const oldTypes=soundTypes(before),newTypes=soundTypes(after),out=new Set();
  const freshStart=after?.status==='active'&&before?.status==='active'&&Number.isFinite(before.started_at_ms)&&Number.isFinite(after.started_at_ms)&&after.started_at_ms>before.started_at_ms;
- for(const t of newTypes)if(freshStart||!oldTypes.includes(t))out.add(t);
+ const started=after?.status==='active'&&(before?.status!=='active'||freshStart);
+ if(started)out.add('general');
+ if(newTypes.includes('ballistic')&&(started||!oldTypes.includes('ballistic')))out.add('ballistic');
  if(before?.status==='active'&&after?.status==='ended')out.add('clear');
  for(const t of newPublic)if(t!=='clear'&&SOUND_PRIORITY.includes(t)&&!oldPublic.includes(t))out.add(t);
  return SOUND_PRIORITY.filter(t=>out.has(t));

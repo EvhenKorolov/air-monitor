@@ -296,6 +296,7 @@ class ImpactLayer {
     const items = show ? (Array.isArray(rawList) ? rawList : [])
       .map(r => impactClean(r, validType)).filter(it => it && now - it.updated_ms <= impactTtl(it))
       .sort((a, b) => a.updated_ms - b.updated_ms) : [];
+    this.shown = items;   // для озвучення: лише те, що реально на карті
     const goals = items.some(i => i.kind === 'pvo') ? this.targetPositions(targets, validType) : [];
     const sig = JSON.stringify([show, Math.floor(now / 60000), items.map(i => [i.id, i.updated_ms, i.kind, i.reports]),
       goals.map(g => [g.lat.toFixed(3), g.lon.toFixed(3)])]);

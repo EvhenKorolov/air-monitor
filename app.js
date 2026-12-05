@@ -93,21 +93,35 @@ function myEta(it){
 const trajectoryLayer=map?new TrajectoryLayer(map,TYPES,{validType,icon:(k,l)=>iconNode(k,l),myEta}):null;
 /* Звук для НОВИХ загроз на карті: нова ціль (не зміна курсу) або новий вибух / ППО. */
 const seenThreatKeys=new Set();let threatsSeeded=false;
-function newThreatSounds(){
- const now=Date.now(),f=mapFilter(),out=new Set();
- for(const e of trackEvents){
-  const key='t|'+e.threat_type+'|'+e.place+'|'+e.at_ms;if(seenThreatKeys.has(key))continue;seenThreatKeys.add(key);
-  if(threatsSeeded&&e.event==='new'&&now-e.at_ms<5*60000&&threatFilterMatch([e.threat_type],f))out.add(ALERT_SOUND_PATTERNS[e.threat_type]?e.threat_type:'general');
+/* Озвучення лише того, що зараз НАМАЛЬОВАНО на карті: нові цілі після всіх фільтрів (тип, «На карті: області»,
+   «лише на мене») і нові вибухи/влучання/ППО. Раніше бралися всі повідомлення каналів по країні
+   (track_events) і всі «вибухи» разом з маркерами ГПВ — звідси «неіснуючі» загрози в озвученні. */
+function mapThreatSounds(){
+ const now=Date.now(),out=new Set();
+ for(const it of trajectoryLayer?.itemsById?.values()||[]){
+  const born=Number.isFinite(it.started_ms)?it.started_ms:it.at_ms;
+  const keys=['t|'+it.id,'b|'+it.type+'|'+String(it.id).split(':').slice(1).join(':')];   // префікс каналу в id може змінитись при злитті
+  if(keys.some(k=>seenThreatKeys.has(k))){keys.forEach(k=>seenThreatKeys.add(k));continue;}
+  keys.forEach(k=>seenThreatKeys.add(k));
+  if(threatsSeeded&&now-born<5*60000&&now-it.at_ms<5*60000)out.add(ALERT_SOUND_PATTERNS[it.type]?it.type:'general');
  }
- const boomOn=$('boom-toggle')?.checked!==false&&(f==='all'||f==='impact');
- for(const i of impacts){
-  if(!i||!i.id)continue;const key='i|'+i.id;if(seenThreatKeys.has(key))continue;seenThreatKeys.add(key);
-  if(threatsSeeded&&boomOn&&now-(i.updated_ms||i.at_ms)<5*60000)out.add(i.kind==='pvo'?'pvo':'impact');
+ for(const i of impactLayer?.shown||[]){
+  if(!['hit','blast','pvo'].includes(i.kind))continue;   // ГПВ та інші маркери — не загрози
+  const key='i|'+i.id;if(seenThreatKeys.has(key))continue;seenThreatKeys.add(key);
+  if(threatsSeeded&&now-i.updated_ms<5*60000)out.add(i.kind==='pvo'?'pvo':'impact');
  }
  if(seenThreatKeys.size>5000)seenThreatKeys.clear();
  threatsSeeded=true;    // перше завантаження — без звуку, щоб не «вистрілити» всім, що вже на карті
  return SOUND_PRIORITY.filter(t=>out.has(t));
 }
+let pendingSound=null;
+function announceMap(offline){
+ if(replayMode||CAPTURE){pendingSound=null;return;}
+ const onMap=offline?[]:mapThreatSounds();    // і без нових даних: те, що з'явилось від зміни фільтра, — «бачене»
+ if(!pendingSound)return;
+ const {sounds,allowed}=pendingSound;pendingSound=null;
+ alertSounds.notify(SOUND_PRIORITY.filter(t=>sounds.includes(t)||onMap.includes(t)),[...allowed,...onMap]);
+}   // зміни тривоги з останнього знімка API — озвучуються після малювання карти
 const impactLayer=map&&typeof ImpactLayer==='function'?new ImpactLayer(map,{types:TYPES}):null;
 let impacts=[];
 /* Межа тимчасово окупованих територій (frontline.js, дані DeepStateMap через бота) */
@@ -337,6 +351,7 @@ function render(){
  if(!d.children.length)d.textContent='Немає окремих актуальних оголошень для районів і міст';
  d.scrollTop=districtScroll;
  renderFeed(offline);
+ announceMap(offline);
  $('notice').textContent=offline?(lastError?'API OFFLINE: '+lastError:'Немає актуального зв’язку'):'Оголошені статуси адміністративних територій за повідомленнями каналів. Невідомий статус не означає відбій.';
  timer();
 }
@@ -460,11 +475,9 @@ function applyData(data,{archive=false}={}){
   if(archive)return;
   const currentArea=selectedState(false);
   const sounds=warningSoundChanges(previousArea,currentArea,previousPublic,publicAdvisories);
-  const fresh=newThreatSounds();
-  sounds.push(...fresh.filter(t=>!sounds.includes(t)));
-  const allowed=[...soundTypes(currentArea),...publicAdvisories,...fresh];
+  const allowed=['general',...soundTypes(currentArea),...publicAdvisories];
   if(currentArea.status==='ended')allowed.push('clear');
-  alertSounds.notify(sounds,allowed);
+  pendingSound={sounds,allowed};
 }
 /* Живі оновлення: Server-Sent Events (/api/alerts/stream) — бот надсилає знімок одразу після
    кожного нового повідомлення. Якщо потік недоступний — запасне опитування раз на 15 с. */
