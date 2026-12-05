@@ -15,7 +15,7 @@ class NowPlayingWidget{
  constructor(apiBase,{button,storage}={}){
   this.url=apiBase+'/now_playing';this.btn=button;this.storage=storage;this.data=null;this.uri=null;
   this.root=el('section','np-card');this.root.hidden=true;this.root.setAttribute('aria-label','Зараз грає');
-  this.root.innerHTML=`<div class="np-head"><span class="np-badge">${NOTE}<span>Зараз грає</span></span><span class="np-src">Spotify</span><button type="button" class="np-close" aria-label="Закрити">✕</button></div>
+  this.root.innerHTML=`<div class="np-head"><span class="np-badge">${NOTE}<span>Зараз грає</span></span><span class="np-src">Spotify</span><button type="button" class="np-pin" aria-label="Закріпити під меню" title="Закріпити під меню / відкріпити">📌</button><button type="button" class="np-close" aria-label="Закрити" title="Закрити">✕</button></div>
    <div class="np-body"><div class="np-art"><img alt="" decoding="async"><video muted loop playsinline preload="none"></video><div class="np-eq" aria-hidden="true"><i></i><i></i><i></i><i></i></div></div>
    <div class="np-meta"><div class="np-title">—</div><div class="np-artist"></div><div class="np-album"></div></div></div>
    <div class="np-progress"><div class="np-bar"><i></i></div><div class="np-times"><span class="np-cur">0:00</span><span class="np-state"></span><span class="np-dur">0:00</span></div></div>
@@ -28,15 +28,48 @@ class NowPlayingWidget{
   this.$('.np-close').onclick=()=>this.toggle(false);
   this.$('.np-preview').onclick=()=>{if(this.audio.paused){this.audio.play().then(()=>this.setPreviewBtn(true)).catch(()=>{});}else this.audio.pause();};
   this.btn&&(this.btn.onclick=()=>this.toggle());
+  /* розташування: «закріплено під меню» (dock) або вільно на карті (float) — перетягуванням за заголовок */
+  this.mode='dock';this.pos=null;
+  try{const st=JSON.parse(this.storage?.getItem('am-np-pos')||'null');if(st){this.mode=st.mode||'dock';this.pos=st.pos||null;}}catch{}
+  this.$('.np-pin').onclick=()=>{this.mode=this.mode==='dock'?'float':'dock';if(this.mode==='float'&&!this.pos){const r=this.root.getBoundingClientRect();this.pos={x:r.left,y:r.top};}this.save();this.place();};
+  this.initDrag();
+  addEventListener('resize',()=>this.place());
+  if(window.ResizeObserver){this.ro=new ResizeObserver(()=>this.place());const watch=()=>{const f=document.getElementById('m-float');if(f&&f!==this.watched){this.watched=f;this.ro.observe(f);}};watch();setInterval(watch,3000);}
   let on=false;try{on=this.storage?.getItem('am-now-playing')==='1';}catch{}
   if(on)this.toggle(true);
+ }
+ save(){try{this.storage?.setItem('am-np-pos',JSON.stringify({mode:this.mode,pos:this.pos}));}catch{}}
+ place(){
+  const r=this.root,st=r.style;r.classList.toggle('is-docked',this.mode==='dock');r.classList.toggle('is-floating',this.mode==='float');
+  this.$('.np-pin').setAttribute('aria-pressed',this.mode==='dock'?'true':'false');
+  if(r.hidden)return;
+  if(this.mode==='dock'){
+   const f=document.getElementById('m-float'),fr=f&&f.getClientRects().length&&getComputedStyle(f).visibility!=='hidden'?f.getBoundingClientRect():null;   /* fixed-елемент: offsetParent завжди null */
+   if(fr&&fr.width>0&&innerWidth>=800){st.left=fr.left+'px';st.top=(fr.bottom+10)+'px';st.width=fr.width+'px';st.right='auto';st.bottom='auto';}
+   else{st.left=st.top=st.width=st.right=st.bottom='';}   /* телефон: під шапкою (CSS) */
+   return;
+  }
+  const w=Math.min(340,innerWidth-16),h=r.offsetHeight||200;
+  const x=Math.max(8,Math.min(innerWidth-w-8,this.pos?.x??innerWidth-w-16)),y=Math.max(8,Math.min(innerHeight-h-8,this.pos?.y??136));
+  st.left=x+'px';st.top=y+'px';st.width=w+'px';st.right='auto';st.bottom='auto';
+ }
+ initDrag(){
+  const head=this.$('.np-head');let d=null;
+  head.addEventListener('pointerdown',e=>{if(e.target.closest('button'))return;const r=this.root.getBoundingClientRect();
+   d={dx:e.clientX-r.left,dy:e.clientY-r.top,sx:e.clientX,sy:e.clientY,moved:false};head.setPointerCapture?.(e.pointerId);});
+  head.addEventListener('pointermove',e=>{if(!d)return;
+   if(!d.moved&&Math.hypot(e.clientX-d.sx,e.clientY-d.sy)<6)return;
+   if(!d.moved){d.moved=true;this.mode='float';this.root.classList.add('is-dragging');}
+   this.pos={x:e.clientX-d.dx,y:e.clientY-d.dy};this.place();e.preventDefault();});
+  const end=()=>{if(d?.moved){this.root.classList.remove('is-dragging');this.save();}d=null;};
+  head.addEventListener('pointerup',end);head.addEventListener('pointercancel',end);
  }
  toggle(force){
   const on=force??this.root.hidden;this.root.hidden=!on;
   this.btn?.setAttribute('aria-pressed',on?'true':'false');this.btn?.classList.toggle('is-on',on);
   try{this.storage?.setItem('am-now-playing',on?'1':'0');}catch{}
   clearInterval(this.poll);clearInterval(this.tick);
-  if(on){this.load();this.poll=setInterval(()=>this.load(),10000);this.tick=setInterval(()=>this.advance(),1000);}
+  if(on){requestAnimationFrame(()=>this.place());this.load();this.poll=setInterval(()=>this.load(),10000);this.tick=setInterval(()=>this.advance(),1000);}
   else{this.audio.pause();this.$('video').pause();}
  }
  async load(){

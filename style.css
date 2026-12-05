@@ -1308,8 +1308,15 @@ body.game-on .details-sheet,body.game-on #m-float,body.game-on #m-legend,body.ga
 .np-badge{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;font-size:12px;font-weight:700;letter-spacing:.02em;
  color:rgb(var(--np-c));background:rgba(var(--np-c),.12);border:1px solid rgba(var(--np-c),.4)}
 .np-src{font-size:12px;color:#94a3b8;flex:1}
-.np-close{width:28px;height:28px;border-radius:9px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.05);color:#cbd5e1;cursor:pointer}
-.np-close:hover{background:rgba(255,255,255,.1)}
+.np-head{cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}
+.np-card.is-dragging{transition:none;box-shadow:0 20px 50px rgba(0,0,0,.55),0 0 0 1px rgba(var(--np-c),.5);opacity:.96}
+.np-card.is-dragging .np-head{cursor:grabbing}
+.np-card .np-close,.np-card .np-pin{flex:0 0 28px;width:28px;height:28px;min-width:0;min-height:0;margin:0;padding:0;display:inline-grid;place-items:center;
+ font-size:13px;line-height:1;border-radius:9px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.05);color:#cbd5e1;cursor:pointer;box-shadow:none}
+.np-card .np-close:hover,.np-card .np-pin:hover{background:rgba(255,255,255,.1)}
+.np-card .np-pin{font-size:12px;filter:grayscale(1) opacity(.7)}
+.np-card.is-docked .np-pin{filter:none;border-color:rgba(var(--np-c),.55);background:rgba(var(--np-c),.14)}
+.np-src{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .np-body{display:flex;gap:12px;align-items:center}
 .np-art{position:relative;flex:0 0 84px;height:84px;border-radius:14px;overflow:hidden;background:rgba(255,255,255,.06);
  box-shadow:0 8px 22px rgba(0,0,0,.45),0 0 22px rgba(var(--np-c),.35)}
