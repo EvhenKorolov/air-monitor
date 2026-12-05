@@ -313,6 +313,72 @@ class TrajectoryLayer {
     const compact = () => map.getContainer().classList.toggle('traj-compact', map.getZoom() < 7);
     map.on('zoomend', compact);
     compact();
+    /* розведення піктограм, що перекриваються на екрані (на кожному масштабі своє) */
+    this.map = map;
+    this.leaders = L.layerGroup().addTo(map);
+    let dt = null;
+    const later = () => { clearTimeout(dt); dt = setTimeout(() => this.declutter(), 60); };
+    map.on('zoomend', later);
+    window.addEventListener('resize', later);
+  }
+
+  /**
+   * Цілі, чиї значки на екрані перекриваються (ближче ~46 px), розводяться віялом навколо спільного центру,
+   * а від кожного значка до справжньої позиції тягнеться тонка лінія-«виноска». Так будь-яку ціль можна
+   * навести чи натиснути окремо. Перераховується після кожного оновлення й зміни масштабу.
+   */
+  declutter() {
+    const map = this.map;
+    if (!map || !this.markerById) return;
+    this.leaders.clearLayers();
+    const items = [];
+    for (const m of this.markerById.values()) {
+      if (!this.group.hasLayer(m) || !m.getElement()) continue;
+      const ll = m.getLatLng(), p = map.latLngToContainerPoint(ll);
+      items.push({ m, ll, x: p.x, y: p.y });
+    }
+    const MIN = 46, used = new Set(), clusters = [];   // значок 34 px + підпис і час праворуч
+    items.sort((a, b) => a.x - b.x || a.y - b.y);
+    for (const a of items) {                         // жадібне групування: усе, що в межах MIN від будь-якого члена групи
+      if (used.has(a)) continue;
+      const group = [a]; used.add(a);
+      for (let k = 0; k < group.length; k++) {
+        for (const b of items) {
+          if (used.has(b)) continue;
+          if (Math.hypot(b.x - group[k].x, b.y - group[k].y) < MIN) { group.push(b); used.add(b); }
+        }
+      }
+      clusters.push(group);
+    }
+    for (const g of clusters) {
+      if (g.length < 2) { const [o] = g; this.shift(o.m, o.m._amBase || [0, 0]); continue; }
+      const cx = g.reduce((s, o) => s + o.x, 0) / g.length, cy = g.reduce((s, o) => s + o.y, 0) / g.length;
+      const n = g.length, ring = Math.min(n, 10), r = Math.max(44, (ring * 74) / (2 * Math.PI));
+      g.sort((a, b) => Math.atan2(a.y - cy, a.x - cx) - Math.atan2(b.y - cy, b.x - cx));
+      g.forEach((o, i) => {
+        const layerNo = Math.floor(i / 10), rr = r + layerNo * 62, cnt = Math.min(10, n - layerNo * 10);
+        const ang = (2 * Math.PI * (i % 10)) / cnt - Math.PI / 2 + layerNo * 0.3;
+        const tx = cx + rr * Math.cos(ang), ty = cy + rr * Math.sin(ang);
+        this.shift(o.m, [Math.round(tx - o.x), Math.round(ty - o.y)]);
+        const end = map.containerPointToLatLng([tx, ty]);
+        this.leaders.addLayer(L.polyline([o.ll, end], { pane: 'trajectoryLines', renderer: this.renderer, interactive: false,
+          color: '#e2e8f0', weight: 1, opacity: 0.55, dashArray: '2 3', className: 'traj-leader' }));
+      });
+      this.leaders.addLayer(L.circleMarker([map.containerPointToLatLng([cx, cy]).lat, map.containerPointToLatLng([cx, cy]).lng],
+        { pane: 'trajectoryLines', renderer: this.renderer, interactive: false, radius: 3, color: '#e2e8f0', weight: 1, fillOpacity: 0.6, opacity: 0.7 }));
+    }
+  }
+
+  /** Зсунути значок на [dx, dy] px від справжньої точки (через відступи іконки — позицію Leaflet не чіпаємо). */
+  shift(m, [dx, dy]) {
+    const el = m.getElement(), a = m.options.icon.options.iconAnchor || [17, 17];
+    if (!el) return;
+    const base = m._amBase || [0, 0];
+    // iconAnchor вже містить «базовий» зсув (17 - base); прибираємо його й ставимо новий
+    el.style.marginLeft = (-(a[0] + base[0]) + dx) + 'px';
+    el.style.marginTop = (-(a[1] + base[1]) + dy) + 'px';
+    const tip = m.getTooltip?.();
+    if (tip) tip.options.offset = [dx, dy - 20];
   }
 
   style(type, it = null) {
@@ -632,12 +698,14 @@ class TrajectoryLayer {
       }
 
       const mk = this.targetMarker(it, pos, heading, offsets[i], opacity, now);
+      mk._amBase = offsets[i];
       this.markerById.set(it.id, mk);
       this.group.addLayer(mk);
       if (this.focusId === it.id && now - this.focusAt < 8000) this.highlight(mk);
     });
 
     this.stats = { targets: items.length, launches: sites.length };
+    this.declutter();
     this.syncLoop();
     return this.stats;
   }
