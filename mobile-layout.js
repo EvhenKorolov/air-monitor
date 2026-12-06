@@ -22,7 +22,7 @@
   ];
   let moves = [], sheet = null, float = null, legend = null, state = 'peek', tab = 'overview', active = false, drag = null, suppressClick = false;
   let desktop = false;
-  let peekToggle = null, npSlot = null;
+  let peekToggle = null, npSlot = null, lgOpenBtn = null;
   const themed = new Set();
 
   function move(node, target) {
@@ -81,13 +81,77 @@
     return float;
   }
 
-  /** Смуга-легенда внизу екрана (комп’ютер). */
+  /** Смуга внизу екрана (комп’ютер): кнопка «Легенда карти» + короткі кольори рівнів тривоги. */
   function buildLegend() {
     legend = document.createElement('footer');
     legend.id = 'm-legend';
     legend.setAttribute('aria-label', 'Легенда карти');
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'lg-toggle';
+    btn.setAttribute('aria-controls', 'lg-panel');
+    btn.setAttribute('aria-expanded', 'false');
+    btn.innerHTML = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="m3 6 6-2 6 2 6-2v14l-6 2-6-2-6 2z"/><path d="M9 4v14M15 6v14"/></svg>'
+      + '<span>Легенда карти</span><svg class="lg-chev" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m6 15 6-6 6 6"/></svg>';
+    btn.onclick = () => setLegendOpen(lgPanel?.hidden);
+    const mini = document.createElement('div');
+    mini.className = 'lg-mini';
+    mini.setAttribute('aria-hidden', 'true');
+    mini.innerHTML = '<span><i style="background:#ff3b3b"></i>Ракети / атака</span><span><i style="background:#ffc928"></i>БпЛА</span>'
+      + '<span><i style="background:#35d878"></i>Спокійно</span><span><i class="lg-mini-conf">✓2</i>2+ канали</span>';
+    legend.append(btn, mini);
     return legend;
   }
+
+  /* ---------- легенда карти: згорнуте меню з групами ---------- */
+  const LG_KEY = 'am-legend-open';
+  let lgPanel = null;
+  function buildLegendPanel() {
+    lgPanel = document.createElement('section');
+    lgPanel.id = 'lg-panel';
+    lgPanel.className = 'lg-panel';
+    lgPanel.hidden = true;
+    lgPanel.setAttribute('role', 'dialog');
+    lgPanel.setAttribute('aria-label', 'Легенда карти');
+    lgPanel.innerHTML = '<header class="lg-head"><b>Легенда карти</b><button type="button" class="lg-close" aria-label="Закрити легенду">'
+      + '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></header>'
+      + '<div class="lg-groups">'
+      + '<section class="lg-group" data-g="areas"><h4>Статус областей</h4></section>'
+      + '<section class="lg-group" data-g="targets"><h4>Типи цілей</h4></section>'
+      + '<section class="lg-group" data-g="marks"><h4>Позначки на карті</h4></section></div>';
+    lgPanel.querySelector('.lg-close').onclick = () => setLegendOpen(false);
+    document.addEventListener('keydown', e => { if (e.key === 'Escape' && lgPanel && !lgPanel.hidden) setLegendOpen(false); });
+    document.addEventListener('pointerdown', e => {     // телефон: дотик поза легендою — закрити
+      if (!lgPanel || lgPanel.hidden || desktop) return;
+      if (lgPanel.contains(e.target) || e.target.closest?.('.lg-map-toggle,.lg-open-btn')) return;
+      setLegendOpen(false);
+    }, true);
+    return lgPanel;
+  }
+
+  function fillLegend() {
+    if (!lgPanel) buildLegendPanel();
+    document.body.append(lgPanel);
+    syncTheme(lgPanel);
+    const g = k => lgPanel.querySelector(`[data-g="${k}"]`);
+    const tl = $('trajectory-legend');
+    move(tl?.querySelector('.legend-levels'), g('areas'));
+    move(q('#widget > .legend-row'), g('areas'));
+    move($('threat-key'), g('targets'));
+    move(tl?.querySelector('.trajectory-legend-items'), g('marks'));
+  }
+
+  function setLegendOpen(open, remember = true) {
+    if (!lgPanel) return;
+    lgPanel.hidden = !open;
+    document.body.classList.toggle('lg-open', !!open);
+    for (const b of document.querySelectorAll('.lg-toggle,.lg-map-toggle,.lg-open-btn')) {
+      b.setAttribute('aria-expanded', String(!!open));
+      b.classList.toggle('is-on', !!open);
+    }
+    if (remember && desktop) { try { localStorage.setItem(LG_KEY, open ? '1' : '0'); } catch { /* */ } }
+  }
+  window.amLegend = { toggle: () => setLegendOpen(lgPanel ? lgPanel.hidden : false), open: () => setLegendOpen(true) };
 
   function syncTheme(el) {
     const widget = $('widget');
@@ -139,12 +203,21 @@
     move($('places'), pl);
     move(q('.location-panel'), pl);
     const ly = pane('layers');
+    fillLegend();
+    if (!lgOpenBtn) {
+      lgOpenBtn = document.createElement('button');
+      lgOpenBtn.type = 'button';
+      lgOpenBtn.className = 'lg-open-btn';
+      lgOpenBtn.setAttribute('aria-controls', 'lg-panel');
+      lgOpenBtn.innerHTML = '<span aria-hidden="true">🗺</span> Легенда карти: кольори, цілі, позначки';
+      lgOpenBtn.onclick = () => setLegendOpen(true);
+    }
+    ly.append(lgOpenBtn);
     move(q('.tool-grid'), ly);
     move($('trajectory-legend'), ly);
     move(q('.sidebar > .controls'), ly);
     move($('sound-note'), ly);
     move(q('.map-info'), ly);
-    move(q('#widget > .legend-row'), ly);
     for (const n of document.querySelectorAll('#widget > .caption, #widget > #notice')) move(n, ly);
     move(q('#sheet-content .sheet-grid'), pane('feed'));
   }
@@ -174,12 +247,9 @@
     const foot = float.querySelector('.mf-foot');
     move($('updated'), foot);
     move(q('.sidebar > .notice'), foot);
-    // легенда внизу: позначки, рівні тривоги, піктограми цілей, статуси областей
+    // легенда: згорнуте меню над смугою внизу (статуси областей, типи цілей, позначки)
     const tl = $('trajectory-legend');
-    move(tl?.querySelector('.trajectory-legend-items'), legend);
-    move(tl?.querySelector('.legend-levels'), legend);
-    move(q('#widget > .legend-row'), legend);
-    move($('threat-key'), legend);
+    fillLegend();
     // нижня панель: фільтр областей + чипи цілей + вкладки
     move($('area-filter-pill'), peek);
     move($('me-threat'), peek);
@@ -207,6 +277,10 @@
     sheet.classList.toggle('is-wide', desktop);
     if (desktop) placeDesktop(peek); else placeMobile(peek);
     document.body.classList.add('m-layout');
+    document.body.classList.toggle('m-desktop', desktop);
+    let lgWas = false;
+    try { lgWas = desktop && localStorage.getItem(LG_KEY) === '1'; } catch { /* */ }
+    setLegendOpen(lgWas, false);
     syncTheme(sheet);
     if (desktop && tab === 'overview') tab = 'layers';
     setTab(tab);
@@ -225,7 +299,10 @@
     moves = [];
     peekToggle?.remove();
     npSlot?.remove();
-    document.body.classList.remove('m-layout');
+    lgOpenBtn?.remove();
+    setLegendOpen(false, false);
+    lgPanel?.remove();
+    document.body.classList.remove('m-layout', 'm-desktop');
     sheet?.remove();
     float?.remove();
     legend?.remove();

@@ -1133,17 +1133,21 @@ body.m-layout{padding:0;height:100dvh;overflow:hidden;overscroll-behavior:none}
 .mf-foot{display:flex;flex-direction:column;gap:3px}
 .mf-foot .notice{font-size:10px;line-height:1.4;margin:0}
 
-/* --- легенда внизу --- */
-#m-legend{position:fixed;z-index:1900;left:0;right:0;bottom:0;display:flex;flex-wrap:wrap;align-items:center;gap:4px 0;
- padding:6px 14px calc(6px + env(safe-area-inset-bottom,0px));font-size:11px;color:#c7d2e0;
+/* --- легенда внизу: смуга з кнопкою «Легенда карти» --- */
+#m-legend{position:fixed;z-index:1900;left:0;right:0;bottom:0;display:flex;align-items:center;gap:14px;
+ padding:5px 14px calc(5px + env(safe-area-inset-bottom,0px));font-size:11px;color:#c7d2e0;
  background:rgba(9,13,21,.92);border-top:1px solid rgba(255,255,255,.1);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
-#m-legend > *{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;margin:0!important;padding:0 14px;border-left:1px solid rgba(255,255,255,.1);background:none;border-radius:0}
-#m-legend > :first-child{border-left:0;padding-left:0}
-#m-legend .trajectory-legend-item,#m-legend .legend-levels span{font-size:11px;gap:5px;white-space:nowrap}
-#m-legend .legend-levels i{width:9px;height:9px;border-radius:2px}
-#m-legend #threat-key{gap:3px 10px}
-#m-legend #threat-key *{font-size:10.5px}
-#m-legend .legend-row .legend-item{font-size:10.5px;padding:2px 7px}
+.lg-toggle{display:inline-flex;align-items:center;gap:7px;padding:5px 11px;border-radius:10px;cursor:pointer;
+ font:650 12px/1 system-ui,-apple-system,sans-serif;color:#e8eef7;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.14);
+ transition:background .15s,border-color .15s}
+.lg-toggle:hover{background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.26)}
+.lg-toggle.is-on{border-color:#60a5fa;background:rgba(96,165,250,.14);color:#fff}
+.lg-chev{transition:transform .2s;opacity:.75}
+.lg-toggle.is-on .lg-chev{transform:rotate(180deg)}
+.lg-mini{display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px;min-width:0;color:#9fb0c5}
+.lg-mini span{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
+.lg-mini i{width:9px;height:9px;border-radius:2px;display:inline-block;flex:none}
+.lg-mini i.lg-mini-conf{width:auto;height:auto;padding:0 4px;border-radius:6px;font:800 8.5px/12px system-ui,sans-serif;font-style:normal;color:#052e16;background:#4ade80}
 
 /* --- панель вкладок над легендою --- */
 #m-sheet{left:12px;right:12px;width:auto;bottom:calc(var(--m-legend,40px) + 8px);border-radius:18px;border-bottom:1px solid rgba(255,255,255,.16);
@@ -1273,7 +1277,7 @@ body.is-card{background:radial-gradient(120% 80% at 20% 0%,color-mix(in srgb,var
 /* ── Game Mode (game.js) ── */
 /* усі шари з реальними даними (зокрема власні панелі: заливки областей, траєкторії, вибухи, Росія) — ховаємо; лишається лише підкладка */
 body.game-on .leaflet-map-pane>.leaflet-pane:not(.leaflet-tile-pane){visibility:hidden}
-body.game-on .details-sheet,body.game-on #m-float,body.game-on #m-legend,body.game-on #m-sheet,body.game-on .m-sheet,body.game-on .leaflet-control-container,body.game-on .leaflet-top,body.game-on .leaflet-bottom{visibility:hidden}
+body.game-on .details-sheet,body.game-on #m-float,body.game-on #m-legend,body.game-on .lg-panel,body.game-on #m-sheet,body.game-on .m-sheet,body.game-on .leaflet-control-container,body.game-on .leaflet-top,body.game-on .leaflet-bottom{visibility:hidden}
 .am-game{position:fixed;inset:0;z-index:5000;outline:none;font-family:inherit;color:#e2e8f0;user-select:none;-webkit-user-select:none;touch-action:none}
 .am-game .g-canvas{position:absolute;inset:0;cursor:crosshair}
 .am-game .glass-tip{background:rgba(14,18,28,.78);backdrop-filter:blur(14px) saturate(140%);-webkit-backdrop-filter:blur(14px) saturate(140%);border:1px solid rgba(255,255,255,.12);border-radius:14px;box-shadow:0 10px 30px rgba(0,0,0,.45)}
@@ -1535,3 +1539,52 @@ path.place-ring.is-danger{animation:place-ring 1.6s ease-in-out infinite}
 .am-toast{position:fixed;left:50%;bottom:calc(110px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:6000;padding:9px 14px;border-radius:12px;
  background:#111a27;border:1px solid #ffffff30;color:#fff;font-size:13px;box-shadow:0 10px 24px #000a;animation:am-toast-in .2s ease-out}
 @keyframes am-toast-in{from{opacity:0;transform:translate(-50%,8px)}}
+
+/* ===== v84: меню «Легенда карти» (комп’ютер і телефон) ===== */
+.lg-panel{position:fixed;z-index:2100;left:12px;bottom:calc(var(--m-legend,40px) + 8px);width:min(980px,calc(100vw - 24px));
+ max-height:min(62vh,calc(100dvh - var(--m-top,56px) - var(--m-legend,40px) - 24px));overflow-y:auto;overscroll-behavior:contain;
+ padding:12px 14px 14px;border-radius:16px;color:#dbe4ef;font-size:12px;
+ background:rgba(11,16,26,.94);border:1px solid rgba(255,255,255,.14);box-shadow:0 18px 50px rgba(0,0,0,.55);
+ -webkit-backdrop-filter:blur(16px) saturate(150%);backdrop-filter:blur(16px) saturate(150%);animation:lg-in .18s ease-out}
+.lg-panel[hidden]{display:none}
+@keyframes lg-in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){.lg-panel{animation:none}}
+.lg-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
+.lg-head b{font-size:13px;letter-spacing:.3px}
+.lg-close{display:grid;place-items:center;width:28px;height:28px;border-radius:8px;cursor:pointer;color:#c7d2e0;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12)}
+.lg-close:hover{background:rgba(255,255,255,.12);color:#fff}
+.lg-groups{display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:10px}
+.lg-group{padding:10px 12px;border-radius:12px;background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.08);min-width:0}
+.lg-group h4{margin:0 0 8px;font-size:10.5px;font-weight:750;text-transform:uppercase;letter-spacing:.7px;color:#8fa3bb}
+.lg-group:empty,.lg-group:has(> h4:only-child){display:none}
+/* статуси областей */
+.lg-panel .legend-levels{display:flex;flex-direction:column;gap:6px;margin:0 0 10px;font-size:12px;color:#dbe4ef}
+.lg-panel .legend-levels span{display:flex;align-items:center;gap:8px}
+.lg-panel .legend-levels i{width:14px;height:14px;border-radius:4px;flex:none;box-shadow:0 0 0 1px rgba(0,0,0,.4)}
+.lg-panel .legend-row{display:flex;flex-wrap:wrap;gap:6px;margin:0;padding:0;border:0;background:none}
+.lg-panel .legend-row .legend-item{font-size:11px;padding:4px 9px}
+/* типи цілей */
+.lg-panel .threat-key{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:6px;margin:0}
+@media(min-width:900px){.m-desktop .lg-groups{grid-template-columns:minmax(0,1fr) minmax(0,1.7fr) minmax(0,1.15fr)}}
+.lg-panel .threat-key-item{display:grid;grid-template-columns:22px 1fr;grid-template-rows:auto auto;column-gap:7px;align-items:center;
+ padding:5px 8px;border-radius:9px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.06);font-size:11px}
+.lg-panel .threat-key-glyph{grid-row:1/3;width:22px;height:22px}
+.lg-panel .tk-label{color:#9fb0c5;font-weight:500;font-size:10.5px;letter-spacing:0;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tk-label{display:none}
+.lg-panel .tk-label{display:block}
+/* позначки */
+.lg-panel .trajectory-legend-items{display:grid;grid-template-columns:1fr;gap:7px;margin:0}
+.lg-panel .trajectory-legend-item{font-size:12px;gap:9px;line-height:1.3}
+.lg-panel .trajectory-legend-item > span:first-child{min-width:22px;justify-content:center}
+
+/* телефон: кнопка «Легенда» на карті, меню — картка поверх карти */
+.lg-map-toggle{display:none}
+.m-layout:not(.m-desktop) .lg-map-toggle{display:inline-flex}
+.m-layout:not(.m-desktop) .lg-panel{left:10px;right:10px;width:auto;top:calc(var(--m-top,56px) + 8px);bottom:auto;
+ max-height:calc(100dvh - var(--m-top,56px) - var(--m-peek,70px) - 22px);padding:12px}
+.m-layout:not(.m-desktop) .lg-groups{grid-template-columns:1fr}
+.m-layout:not(.m-desktop) .lg-panel .threat-key{grid-template-columns:repeat(2,minmax(0,1fr))}
+.lg-open-btn{display:flex;align-items:center;gap:8px;width:100%;padding:10px 12px;border-radius:12px;cursor:pointer;text-align:left;
+ font:600 13px/1.2 system-ui,-apple-system,sans-serif;color:#e8eef7;background:rgba(96,165,250,.1);border:1px solid rgba(96,165,250,.35)}
+.lg-open-btn::after{content:"›";margin-left:auto;font-size:18px;opacity:.7}
+

@@ -427,7 +427,7 @@ function rememberSelect(id,key){try{storage?.setItem(key,$(id).value)}catch{}}
 
 function decorateStaticUi(){
  const keyBox=$('threat-key');
- if(keyBox){keyBox.replaceChildren();for(const t of ['drone','jet_uav','molniya','banderol','cruise','missile','ballistic','kab','fpv','recon','lancet','tac_avia','mig31','strat_avia']){const v=TYPES[t],chip=document.createElement('span');chip.className='threat-key-item';chip.style.color=v.mapColor||v.color;chip.title=v.label;chip.append(iconNode(t,v.label,'threat-key-glyph'));const tx=document.createElement('span');tx.textContent=v.short;chip.append(tx);keyBox.append(chip);}}
+ if(keyBox){keyBox.replaceChildren();for(const t of ['drone','jet_uav','molniya','banderol','cruise','missile','ballistic','kab','fpv','recon','lancet','tac_avia','mig31','strat_avia']){const v=TYPES[t],chip=document.createElement('span');chip.className='threat-key-item';chip.style.color=v.mapColor||v.color;chip.title=v.label;chip.append(iconNode(t,v.label,'threat-key-glyph'));const tx=document.createElement('span');tx.className='tk-short';tx.textContent=v.short;chip.append(tx);const full=document.createElement('small');full.className='tk-label';full.textContent=v.label;chip.append(full);keyBox.append(chip);}}
  const heading=$('public-advisory-heading');
  if(heading){heading.replaceChildren();heading.append(iconNode('mixed','Загальні попередження','legend-glyph'));heading.append(document.createTextNode(' Загальні попередження'));}
  const legend=[['legend-alert','missile'],['legend-warning','drone'],['legend-clear','clear'],['legend-unknown','unknown']];
@@ -608,6 +608,13 @@ if(map&&typeof PowerMap==='function'&&!CAPTURE){
   L.DomEvent.disableClickPropagation(b);return b;};
  ctl.addTo(map);powerMap.bindButton($('power-map-toggle'));powerMap.restore();
 }else if($('power-toggle'))$('power-toggle').hidden=true;
+// кнопка «Легенда» на карті (телефон; на комп’ютері — смуга внизу). Меню будує mobile-layout.js
+if(map&&!CAPTURE){const ctl=L.control({position:'topright'});
+ ctl.onAdd=()=>{const b=L.DomUtil.create('button','ru-toggle lg-map-toggle');b.type='button';b.id='legend-map-toggle';
+  b.title='Легенда карти';b.setAttribute('aria-controls','lg-panel');b.setAttribute('aria-expanded','false');
+  b.innerHTML='<span aria-hidden="true">🗺</span><span>Легенда</span>';b.onclick=()=>window.amLegend?.toggle();
+  L.DomEvent.disableClickPropagation(b);return b;};
+ ctl.addTo(map);}
 (()=>{const box=$('toward-me');if(!box)return;try{box.checked=storage?.getItem('am-toward')==='1'}catch{}
  box.onchange=()=>{try{storage?.setItem('am-toward',box.checked?'1':'0')}catch{}renderTrajectories();};})();
 // панель повтору й банер офлайну — поверх самої карти (а не під легендою)
