@@ -535,6 +535,24 @@ function focusSelection(){
  if(row)map.flyToBounds(L.latLng(row[1],row[2]).toBounds(r.startsWith('м.')?30000:200000),opts);
 }
 $('region').onchange=()=>{ownLocation?.manualSelection();selectArea(selected());render();focusSelection();};$('district-select').onchange=()=>{alertSounds.clearPending();ownLocation?.manualSelection();cityOptions();render();focusSelection();};$('city-select').onchange=()=>{alertSounds.clearPending();ownLocation?.manualSelection();render();focusSelection();};$('filter').onchange=()=>{rememberSelect('filter','am-feed-filter');renderFeed(stale());};
+/* ux.js: пошук території, посилання «Поділитися», підказки при першому вході */
+if(typeof amAreaSearch==='function'&&!CAPTURE){
+ const entries=[...regions.map(([r])=>({kind:'region',name:name(r),hint:'область',region:r})),
+  ...Object.entries(BOUNDARY_PARENTS).map(([d,r])=>({kind:'district',name:d,hint:name(r),region:r,district:d})),
+  ...Object.entries(CITY_CATALOG).map(([c,m])=>({kind:'city',name:c,hint:[m.district,name(m.region)].filter(Boolean).join(' · '),region:m.region,district:m.district||null,city:c}))];
+ amAreaSearch($('area-search'),entries,it=>{alertSounds.clearPending();ownLocation?.manualSelection();selectArea(it.region,it.district,it.city);render();focusSelection();});
+}
+if(typeof amReadShareParams==='function'&&!CAPTURE){
+ const sp=amReadShareParams(location.search);
+ if(sp){if(sp.region&&regionNames.has(sp.region)){ownLocation?.manualSelection();selectArea(sp.region,sp.district,sp.city);render();}
+  if(map&&sp.center)setTimeout(()=>map.setView(sp.center,sp.zoom||9),300);else if(sp.region)setTimeout(focusSelection,300);}
+}
+if($('share'))$('share').onclick=()=>{
+ const c=map?.getCenter(),where=selectedCity()||selectedDistrict()||name(selected());
+ const url=amShareUrl(location.href,{region:selected(),district:selectedDistrict(),city:selectedCity(),center:c?[c.lat,c.lng]:null,zoom:map?.getZoom()});
+ amShare({url,text:'Air Monitor · '+where+': '+($('status-text')?.textContent||''),tg,toast:amToast});
+};
+if(typeof amOnboarding==='function'&&!CAPTURE)setTimeout(()=>amOnboarding(storage),1500);
 (()=>{const box=$('boom-toggle');if(!box)return;try{box.checked=storage?.getItem('am-boom')!=='0'}catch{}
  impactLayer?.setVisible(box.checked);
  box.onchange=()=>{try{storage?.setItem('am-boom',box.checked?'1':'0')}catch{}impactLayer?.setVisible(box.checked);renderImpacts();};})();

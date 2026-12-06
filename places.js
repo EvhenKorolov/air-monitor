@@ -78,6 +78,24 @@ function placesLoad(storage) {
   } catch { return []; }
 }
 
+/* Синхронізація «Моїх місць» між пристроями в Telegram (WebApp CloudStorage, Bot API 6.9+).
+ * У хмарі — {places, updated_ms}; перемагає новіша копія (а не об'єднання), тож видалене місце не воскресає. */
+const PLACES_UPDATED_KEY = 'am-places-updated';
+
+function placesCloud(tg) {
+  try { return tg?.CloudStorage && (!tg.isVersionAtLeast || tg.isVersionAtLeast('6.9')) ? tg.CloudStorage : null; } catch { return null; }
+}
+
+/** Що робити після читання хмари: 'pull' — взяти хмарну копію, 'push' — записати свою, null — нічого. */
+function placesSyncAction(local, localUpdated, remote) {
+  const r = remote && Array.isArray(remote.places) ? remote : null;
+  if (!r) return local.length ? 'push' : null;
+  const ru = Number(r.updated_ms) || 0, lu = Number(localUpdated) || 0;
+  if (ru > lu) return 'pull';
+  if (lu > ru) return 'push';
+  return null;
+}
+
 function placeDeepLink(bot, p) {
   if (!bot) return null;
   const code = Object.entries(PLACE_NAMES).find(([, n]) => n === p.name)?.[0] || 'o';
@@ -97,6 +115,7 @@ class PlacesPanel {
     this.onChange = onChange || (() => {});
     this.botUsername = botUsername || (() => null);
     this.places = placesLoad(storage);
+    this.cloud = placesCloud(tg);
     this.fix = null;
     this.items = { trajectories: [], impacts: [] };
     this.picking = false;
@@ -110,11 +129,47 @@ class PlacesPanel {
       map.on('click', e => { if (this.picking) { this.picking = false; this.map.getContainer().classList.remove('is-picking'); this.askName(e.latlng.lat, e.latlng.lng); } });
     }
     this.render();
+    this.syncFromCloud();
   }
 
-  save() {
-    try { this.storage?.setItem(PLACES_KEY, JSON.stringify(this.places)); } catch { /* приватний режим */ }
+  localUpdated() {
+    try { return Number(this.storage?.getItem(PLACES_UPDATED_KEY)) || 0; } catch { return 0; }
+  }
+
+  save(updated = Date.now()) {
+    try {
+      this.storage?.setItem(PLACES_KEY, JSON.stringify(this.places));
+      this.storage?.setItem(PLACES_UPDATED_KEY, String(updated));
+    } catch { /* приватний режим */ }
+    this.pushToCloud(updated);
     this.onChange();
+  }
+
+  pushToCloud(updated = this.localUpdated() || Date.now()) {
+    if (!this.cloud) return;
+    try { this.cloud.setItem(PLACES_KEY, JSON.stringify({ places: this.places, updated_ms: updated }), () => {}); } catch { /* */ }
+  }
+
+  /** Відкрили в Telegram на іншому пристрої — підтягуємо місця з хмари (або віддаємо туди свої, якщо вони новіші). */
+  syncFromCloud() {
+    if (!this.cloud) return;
+    try {
+      this.cloud.getItem(PLACES_KEY, (err, value) => {
+        if (err) return;
+        let remote = null;
+        try { remote = value ? JSON.parse(value) : null; } catch { remote = null; }
+        const act = placesSyncAction(this.places, this.localUpdated(), remote);
+        if (act === 'pull') {
+          this.places = remote.places.filter(p => p && Number.isFinite(p.lat) && Number.isFinite(p.lon)).slice(0, PLACES_MAX);
+          try {
+            this.storage?.setItem(PLACES_KEY, JSON.stringify(this.places));
+            this.storage?.setItem(PLACES_UPDATED_KEY, String(remote.updated_ms));
+          } catch { /* */ }
+          this.onChange();
+          this.render();
+        } else if (act === 'push') this.pushToCloud();
+      });
+    } catch { /* старий клієнт Telegram */ }
   }
 
   /** Точки для фільтра «Лише на мене»: геопозиція + збережені місця. */
@@ -244,7 +299,7 @@ class PlacesPanel {
       this.box.innerHTML = '<div class="places-head"><span>⭐ Мої місця</span><span class="places-actions">' +
         '<button type="button" data-act="here">+ Тут</button><button type="button" data-act="pick">+ На карті</button></span></div>' +
         '<div class="places-name" hidden></div><div class="places-list"></div>' +
-        '<div class="caption places-note">Зберігаються лише на цьому пристрої. «🔔» — сповіщення від бота, навіть коли карта закрита.</div>';
+        '<div class="caption places-note">' + (this.cloud ? 'Синхронізуються між вашими пристроями в Telegram.' : 'Зберігаються лише на цьому пристрої.') + ' «🔔» — сповіщення від бота, навіть коли карта закрита.</div>';
       this.box.querySelector('[data-act="here"]').onclick = () => { if (this.fix) this.askName(this.fix.lat, this.fix.lon); };
       this.box.querySelector('[data-act="pick"]').onclick = () => {
         if (this.places.length >= PLACES_MAX) return;
@@ -345,4 +400,4 @@ class PlacesPanel {
   }
 }
 
-if (typeof module !== 'undefined') module.exports = { amKmText, amDistKm, amSegDistKm, amThreatTo, amTowardAny, placeDeepLink, PLACE_NAMES };
+if (typeof module !== 'undefined') module.exports = { placesSyncAction, amKmText, amDistKm, amSegDistKm, amThreatTo, amTowardAny, placeDeepLink, PLACE_NAMES };

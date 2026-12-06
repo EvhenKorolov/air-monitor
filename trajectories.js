@@ -352,10 +352,24 @@ function trajAgeText(at, now) {
 }
 
 /** Прозорість від віку повідомлення: свіже — 1, на межі TTL — 0.35. */
-function trajAgeOpacity(at, now) {
+// скільки бекенд тримає ціль без нових згадок (services/track_parser.THREAT_TTL_MIN) — бліднення під кожен тип:
+// балістика «живе» 8 хв, шахед — 30, тож за 7 хв балістика вже майже зникла, а шахед — ще свіжий
+const TRAJ_TYPE_TTL_MIN = { ballistic: 8, kab: 10, cruise: 20, missile: 15, banderol: 15, drone: 30, jet_uav: 15,
+  molniya: 15, fpv: 10, lancet: 10, recon: 20, general: 15, tac_avia: 25, mig31: 40, strat_avia: 90 };
+
+function trajTtlMs(type) {
+  return Math.min(TRAJ_TTL_MS, (TRAJ_TYPE_TTL_MIN[type] || 20) * 60000);
+}
+
+/** Частка «життя» цілі, що минула без нових згадок: 0 — щойно, 1 — ось-ось зникне. */
+function trajAgeShare(at, now, type) {
+  if (!Number.isFinite(at)) return 0.5;
+  return Math.min(1, Math.max(0, (now - at) / (type ? trajTtlMs(type) : TRAJ_TTL_MS)));
+}
+
+function trajAgeOpacity(at, now, type) {
   if (!Number.isFinite(at)) return 0.6;
-  const k = Math.min(1, Math.max(0, (now - at) / TRAJ_TTL_MS));
-  return 1 - 0.65 * k;
+  return 1 - 0.65 * trajAgeShare(at, now, type);
 }
 
 class TrajectoryLayer {
@@ -702,9 +716,19 @@ class TrajectoryLayer {
     const v = this.style(it.type, it);
     const wrap = document.createElement('span');
     wrap.className = 'target-badge anim-' + it.type + (it.ru ? ' is-ru' : '') + ((it.sources || []).length >= 2 ? ' is-confirmed' : '') + (pos.role === 'target' ? ' is-course-only' : '')
-      + (Number.isFinite(it.at_ms) && now - it.at_ms < 5 * 60000 ? ' is-fresh' : '');
+      + (Number.isFinite(it.at_ms) && now - it.at_ms < 5 * 60000 ? ' is-fresh' : '')
+      + (trajAgeShare(it.at_ms, now, it.type) >= 0.6 ? ' is-aging' : '');
     wrap.style.setProperty('--marker-color', v.color);
     wrap.style.opacity = opacity.toFixed(2);
+    const nsrc = (it.sources || []).length;
+    if (nsrc >= 2) {
+      // «✓3» — про ціль незалежно повідомили 3 канали
+      const conf = document.createElement('span');
+      conf.className = 'target-conf';
+      conf.textContent = '✓' + nsrc;
+      conf.title = trajReliability(it);
+      wrap.append(conf);
+    }
     if (Number.isFinite(heading)) {
       const dir = document.createElement('span');
       dir.className = 'target-heading';
@@ -803,7 +827,7 @@ class TrajectoryLayer {
     }
     for (const { it, z, fresh } of groups.values()) {
       const v = this.style(it.type, it);
-      const op = trajAgeOpacity(fresh, now);
+      const op = trajAgeOpacity(fresh, now, it.type);
       const c = [it.target.lat, it.target.lon];
       const base = { pane: 'impactZones', renderer: this.zoneRenderer, interactive: false, color: v.color, fillColor: v.color };
       L.circle(c, { ...base, radius: z.outerKm * 1000, weight: 1.4, opacity: 0.55 * op, fillOpacity: 0.05 * op, dashArray: '6 6', className: 'impact-outer impact-' + it.type }).addTo(this.group);
@@ -940,7 +964,7 @@ class TrajectoryLayer {
 
     placed.forEach(({ it, pos }, i) => {
       const v = this.style(it.type, it);
-      const opacity = trajAgeOpacity(it.at_ms, now);
+      const opacity = trajAgeOpacity(it.at_ms, now, it.type);
       const line = { pane: 'trajectoryLines', renderer: this.renderer, color: v.color, interactive: false, lineCap: 'round', lineJoin: 'round' };
 
       // Пройдений шлях: запуск → поточна позиція.
