@@ -1551,7 +1551,8 @@ path.place-ring.is-danger{animation:place-ring 1.6s ease-in-out infinite}
 @media(prefers-reduced-motion:reduce){.lg-panel{animation:none}}
 .lg-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
 .lg-head b{font-size:13px;letter-spacing:.3px}
-.lg-close{display:grid;place-items:center;width:28px;height:28px;border-radius:8px;cursor:pointer;color:#c7d2e0;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12)}
+.lg-close{display:grid;place-items:center;flex:none;width:30px;height:30px;padding:0;margin:0;line-height:0;-webkit-appearance:none;appearance:none;border-radius:8px;cursor:pointer;color:#c7d2e0;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12)}
+.lg-close svg{display:block;width:16px;height:16px}
 .lg-close:hover{background:rgba(255,255,255,.12);color:#fff}
 .lg-groups{display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:10px}
 .lg-group{padding:10px 12px;border-radius:12px;background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.08);min-width:0}
@@ -1566,10 +1567,10 @@ path.place-ring.is-danger{animation:place-ring 1.6s ease-in-out infinite}
 /* типи цілей */
 .lg-panel .threat-key{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:6px;margin:0}
 @media(min-width:900px){.m-desktop .lg-groups{grid-template-columns:minmax(0,1fr) minmax(0,1.7fr) minmax(0,1.15fr)}}
-.lg-panel .threat-key-item{display:grid;grid-template-columns:22px 1fr;grid-template-rows:auto auto;column-gap:7px;align-items:center;
+.lg-panel .threat-key-item{display:grid;grid-template-columns:22px minmax(0,1fr);grid-template-rows:auto auto;column-gap:7px;align-items:center;align-content:center;
  padding:5px 8px;border-radius:9px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.06);font-size:11px}
 .lg-panel .threat-key-glyph{grid-row:1/3;width:22px;height:22px}
-.lg-panel .tk-label{color:#9fb0c5;font-weight:500;font-size:10.5px;letter-spacing:0;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lg-panel .tk-label{color:#9fb0c5;font-weight:500;font-size:10.5px;letter-spacing:0;line-height:1.25;white-space:normal;overflow-wrap:anywhere}
 .tk-label{display:none}
 .lg-panel .tk-label{display:block}
 /* позначки */
