@@ -671,6 +671,7 @@ body{padding-bottom:calc(var(--sheet-peek) + var(--sheet-bottom) + 24px)}
 .impact.is-old .impact-burst{animation-duration:3s}
 .impact.is-vague .impact-burst{opacity:.8}
 .traj-compact .impact-label{display:none}
+.impact.is-quiet .impact-label{display:none}  /* підпис перекривав важливіший (impacts.js → declutterLabels) */
 .traj-compact .impact{transform:scale(.8)}
 @keyframes boom-flicker{0%,100%{transform:scale(1) rotate(0)}30%{transform:scale(1.08) rotate(-3deg)}60%{transform:scale(.95) rotate(2deg)}}
 @keyframes boom-flash{0%{transform:scale(.55);filter:drop-shadow(0 0 2px #fff) brightness(1.8)}25%{transform:scale(1.22);filter:drop-shadow(0 0 14px var(--impact-color)) brightness(1.4)}100%{transform:scale(1);filter:drop-shadow(0 0 4px var(--impact-color))}}

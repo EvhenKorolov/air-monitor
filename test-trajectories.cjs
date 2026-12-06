@@ -32,4 +32,9 @@ assert.ok(st.hidden.has(pts[0])&&!st.hidden.has(pts[2])&&!st.hidden.has(pts[3]))
 const now=10*60000,base={speed_kmh:600,current:{lat:47,lon:35},target:{lat:47.5,lon:35,role:'target'},at_ms:now};
 assert.ok(trajPriority(base,now)>trajPriority({...base,speed_kmh:null},now));      // з ETA — важливіша
 assert.ok(trajPriority({...base,speed_kmh:null},now)>trajPriority({...base,speed_kmh:null,at_ms:0},now)); // свіжа — важливіша
+// Підписи подій: влучання важливіше за ГПВ, свіжіше — за старе
+const {impactLabelPriority}=require('./impacts.js');
+const t0=60*60000;
+assert.ok(impactLabelPriority({kind:'hit',updated_ms:0},t0)>impactLabelPriority({kind:'power_sched',updated_ms:t0},t0));
+assert.ok(impactLabelPriority({kind:'blast',updated_ms:t0},t0)>impactLabelPriority({kind:'blast',updated_ms:0},t0));
 console.log('trajectories ok');

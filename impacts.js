@@ -14,6 +14,13 @@ const IMPACT_KINDS = {
 const IMPACT_TTL_BY_KIND = { power: 6 * 3600 * 1000, power_sched: 14 * 3600 * 1000 };   // знеструмлення тримається годинами
 const impactTtl = it => IMPACT_TTL_BY_KIND[it.kind] || IMPACT_TTL_MS;
 const IMPACT_TTL_MS = 45 * 60 * 1000;
+const IMPACT_LABEL_RANK = { hit: 5, blast: 4, pvo: 3, power: 2, power_sched: 1 };
+
+/** Чий підпис лишати, коли підписи перекриваються: влучання > вибухи > ППО > світло > ГПВ, далі — свіжіше. */
+function impactLabelPriority(it, now) {
+  const ageMin = Math.max(0, (now - (it.updated_ms || 0)) / 60000);
+  return (IMPACT_LABEL_RANK[it.kind] || 0) * 10000 + (it.intercept ? 500 : 0) - Math.min(ageMin, 9999) + Math.min(it.reports || 0, 50);
+}
 
 const IMPACT_SVG = {
   // багатопроменевий спалах + ядро + уламки
@@ -87,6 +94,41 @@ class ImpactLayer {
     setInterval(() => this.tickLabels(), 30000);
     document.addEventListener('visibilitychange', () => this.syncLoop());
     new MutationObserver(() => this.syncLoop()).observe(map.getContainer(), { attributes: true, attributeFilter: ['class'] });
+    // підписи, що налізають один на одного, ховаємо (лишається піктограма; деталі — у підказці)
+    map.on('zoomend moveend', () => this.declutterLabels());
+    window.addEventListener('resize', () => this.declutterLabels());
+  }
+
+  /**
+   * Підписи подій («09:34 ВИБУХИ», «ГПВ – без світла» …) не повинні лягати один на одного й на чужі піктограми.
+   * Йдемо від найважливішої події: якщо її підпис перекриває вже показаний підпис або піктограму іншої
+   * події — ховаємо його. Викликається до розстановки цілей (trajectories.js враховує видимі підписи).
+   */
+  declutterLabels() {
+    const map = this.map, cont = map.getContainer();
+    const ms = [];
+    this.group.eachLayer(l => { if (l._amImpact && l.getElement()) ms.push(l); });
+    for (const m of ms) m.getElement().querySelector('.impact')?.classList.remove('is-quiet');
+    if (cont.classList.contains('traj-compact') || !ms.length) return;
+    const box = cont.getBoundingClientRect();
+    const rel = el => { const r = el.getBoundingClientRect(); return { l: r.left - box.left, t: r.top - box.top, r: r.right - box.left, b: r.bottom - box.top }; };
+    const hit = (a, b) => a.l < b.r && a.r > b.l && a.t < b.b && a.b > b.t;
+    // перешкоди — уже показані підписи й піктограми важливіших подій (важливий підпис може лягти
+    // на піктограму менш важливої події, але не навпаки)
+    const kept = [];
+    const now = Date.now();
+    ms.sort((a, b) => impactLabelPriority(b._amImpact, now) - impactLabelPriority(a._amImpact, now));
+    for (const m of ms) {
+      const burst = m.getElement().querySelector('.impact-burst');
+      if (burst && burst.offsetWidth) kept.push({ ...rel(burst), own: m });
+      const label = m.getElement().querySelector('.impact-label');
+      if (!label || !label.offsetWidth) continue;
+      const r = rel(label);
+      if (r.r < 0 || r.b < 0 || r.l > box.width || r.t > box.height) continue;
+      const pad = { l: r.l - 2, t: r.t - 2, r: r.r + 2, b: r.b + 2 };
+      if (kept.some(q => q.own !== m && hit(pad, q))) m.getElement().querySelector('.impact').classList.add('is-quiet');
+      else kept.push({ ...r, own: m });
+    }
   }
 
   setVisible(on) { this.visible = Boolean(on); this.signature = ''; }
@@ -173,6 +215,7 @@ class ImpactLayer {
       pane: 'impactMarkers', keyboard: false, zIndexOffset: it.kind === 'hit' ? 50 : 0,
       icon: L.divIcon({ className: 'impact-wrap', html: wrap, iconSize: [big, big], iconAnchor: [big / 2, big / 2] })
     });
+    m._amImpact = it;
     if (it.kind === 'power_sched' && it.schedules && typeof psScheduleBlock === 'function') {
       // ГПВ: діаграма годин зі світлом / без і смуги доби для кожної черги; клік — вибір своєї черги
       const build = picker => {
@@ -316,9 +359,10 @@ class ImpactLayer {
       this.group.addLayer(this.marker(it, now));
       if (it.kind === 'pvo') this.addShot(it, goals, now);
     }
+    this.declutterLabels();
     this.syncLoop();
     return items.length;
   }
 }
 
-if (typeof module !== 'undefined') module.exports = { impactClean, IMPACT_KINDS, geoKm };
+if (typeof module !== 'undefined') module.exports = { impactClean, impactLabelPriority, IMPACT_KINDS, geoKm };
