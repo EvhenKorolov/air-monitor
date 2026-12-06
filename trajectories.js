@@ -16,6 +16,8 @@
 const TRAJ_FALLBACK_LABEL = 'Повітряний простір України';
 const TRAJ_TTL_MS = 32 * 60 * 1000;   // бекенд сам прибирає цілі за типом (Shahed — 30 хв без згадок); тут — запобіжник від застарілих даних
 const TRAJ_SAME_PLACE_DEG = 0.02;
+const TRAJ_STACK_PX = 52;          // однакові цілі ближче за це на екрані — одна стопка «×N»
+const TRAJ_STACK_MAX_ZOOM = 10;    // з цього масштабу стопки розкриваються
 
 /*
  * Зони можливого ураження (км). Оцінка для цивільних, НЕ прогноз точки влучання:
@@ -291,6 +293,52 @@ function trajSpeedInfo(it) {
   return { kmh: it.speed_kmh, measured: it.speed_measured, eta };
 }
 
+/**
+ * Наскільки ціль важлива для показу повної плашки: спершу ті, що скоро долетять (ETA),
+ * далі свіжіші (недавно оновлені) й групи з кількох штук.
+ */
+function trajPriority(it, now) {
+  const sp = trajSpeedInfo(it);
+  const ageMin = Number.isFinite(it.at_ms) ? Math.max(0, (now - it.at_ms) / 60000) : 60;
+  return (sp && sp.eta ? 1000 - Math.min(sp.eta, 90) * 10 : 0) + Math.max(0, 300 - ageMin * 10) + Math.min(it.count || 1, 10);
+}
+
+/** Жадібне групування точок екрана: усе, що ближче min px від будь-якого члена групи, — одна група. */
+function trajClusters(items, min) {
+  const used = new Set(), out = [];
+  const sorted = [...items].sort((a, b) => a.x - b.x || a.y - b.y);
+  for (const a of sorted) {
+    if (used.has(a)) continue;
+    const group = [a]; used.add(a);
+    for (let k = 0; k < group.length; k++) {
+      for (const b of sorted) {
+        if (!used.has(b) && Math.hypot(b.x - group[k].x, b.y - group[k].y) < min) { group.push(b); used.add(b); }
+      }
+    }
+    out.push(group);
+  }
+  return out;
+}
+
+/**
+ * Стопки: у кожній екранній групі однакові цілі (той самий тип/модель) зводяться до одного значка —
+ * найважливішого, з лічильником. → { leaders: [{o, members, total}], hidden: Set }
+ */
+function trajStacks(clusters, keyOf, prio, countOf) {
+  const leaders = [], hidden = new Set();
+  for (const g of clusters) {
+    const byKey = new Map();
+    for (const o of g) { const k = keyOf(o); (byKey.get(k) || byKey.set(k, []).get(k)).push(o); }
+    for (const members of byKey.values()) {
+      if (members.length < 2) continue;
+      members.sort((a, b) => prio(b) - prio(a));
+      leaders.push({ o: members[0], members, total: members.reduce((s, o) => s + countOf(o), 0) });
+      members.slice(1).forEach(o => hidden.add(o));
+    }
+  }
+  return { leaders, hidden };
+}
+
 /** Надійність: скільки каналів незалежно повідомили про ціль. */
 function trajReliability(it) {
   const n = (it.sources || []).length;
@@ -370,25 +418,37 @@ class TrajectoryLayer {
     const map = this.map;
     if (!map || !this.markerById) return;
     this.leaders.clearLayers();
-    const items = [];
+    const all = [];
     for (const m of this.markerById.values()) {
       if (!this.group.hasLayer(m) || !m.getElement()) continue;
+      const el = m.getElement();
+      el.style.display = '';
+      el.querySelector('.target-badge')?.classList.remove('is-brief', 'is-stack');
+      const cnt = el.querySelector('.target-count');
+      if (cnt) cnt.textContent = cnt.dataset.own || '';
+      m._amStack = null;
       const ll = m.getLatLng(), p = map.latLngToContainerPoint(ll);
-      items.push({ m, ll, x: p.x, y: p.y });
+      all.push({ m, ll, x: p.x, y: p.y });
     }
-    const MIN = 46, used = new Set(), clusters = [];   // значок 34 px + підпис і час праворуч
-    items.sort((a, b) => a.x - b.x || a.y - b.y);
-    for (const a of items) {                         // жадібне групування: усе, що в межах MIN від будь-якого члена групи
-      if (used.has(a)) continue;
-      const group = [a]; used.add(a);
-      for (let k = 0; k < group.length; k++) {
-        for (const b of items) {
-          if (used.has(b)) continue;
-          if (Math.hypot(b.x - group[k].x, b.y - group[k].y) < MIN) { group.push(b); used.add(b); }
-        }
+    // 1. Стопки: однакові цілі, що на екрані майже в одній точці, — один значок «×N» (клік — наблизити)
+    let items = all;
+    if (map.getZoom() < TRAJ_STACK_MAX_ZOOM) {
+      const keyOf = o => { const it = o.m._amItem || {}; return [it.type, it.model || '', it.ru ? 'ru' : ''].join('|'); };
+      const { leaders, hidden } = trajStacks(trajClusters(all, TRAJ_STACK_PX), keyOf, o => o.m._amPri || 0,
+        o => (o.m._amItem && o.m._amItem.count) || 1);
+      for (const o of hidden) { o.m.getElement().style.display = 'none'; o.m.closeTooltip?.(); }
+      for (const { o, members, total } of leaders) {
+        o.m._amStack = members.map(x => x.m);
+        const el = o.m.getElement();
+        el.querySelector('.target-badge')?.classList.add('is-stack');
+        const cnt = el.querySelector('.target-count');
+        if (cnt) cnt.textContent = '×' + total;
       }
-      clusters.push(group);
+      items = all.filter(o => !hidden.has(o));
     }
+    // 2. Віяло: різні цілі, що перекриваються, розводимо навколо спільного центру
+    const MIN = 46;                                   // значок 34 px + відступ
+    const clusters = trajClusters(items, MIN);
     const moved = [];                                 // [{o, dx, dy}] — для виносок
     for (const g of clusters) {
       if (g.length < 2) { const [o] = g; this.shift(o.m, o.m._amBase || [0, 0]); continue; }
@@ -406,12 +466,44 @@ class TrajectoryLayer {
         { pane: 'trajectoryLines', renderer: this.renderer, interactive: false, radius: 3, color: '#e2e8f0', weight: 1, fillOpacity: 0.6, opacity: 0.7 }));
     }
     this.avoidObstacles(items, moved);
+    this.fitCards(items);
     for (const o of new Set(moved)) {
       const [dx, dy] = o.m._amShift || [0, 0], base = o.m._amBase || [0, 0];
       if (Math.hypot(dx - base[0], dy - base[1]) < 3) continue;
       const end = map.containerPointToLatLng([o.x + dx, o.y + dy]);
       this.leaders.addLayer(L.polyline([o.ll, end], { pane: 'trajectoryLines', renderer: this.renderer, interactive: false,
         color: '#e2e8f0', weight: 1, opacity: 0.55, dashArray: '2 3', className: 'traj-leader' }));
+    }
+  }
+
+  /**
+   * Повна плашка (час, таймер, швидкість) — лише там, де вона ні на що не лягає; черга — за важливістю
+   * (скоро долетить, свіжа). Решта цілей — значок і короткий чип «→ N хв»; усе інше видно при наведенні/дотику.
+   */
+  fitCards(items) {
+    const map = this.map, box = map.getContainer().getBoundingClientRect();
+    if (map.getContainer().classList.contains('traj-compact')) return;
+    const rel = r => ({ l: r.left - box.left, t: r.top - box.top, r: r.right - box.left, b: r.bottom - box.top });
+    const hit = (a, b) => a.l < b.r && a.r > b.l && a.t < b.b && a.b > b.t;
+    const taken = [];
+    for (const o of items) {                           // значки й підписи всіх видимих цілей
+      const el = o.m.getElement();
+      for (const sel of ['.target-badge', '.target-tag', '.target-count']) {
+        const q = el.querySelector(sel);
+        if (q && q.offsetWidth) taken.push({ ...rel(q.getBoundingClientRect()), own: el });
+      }
+    }
+    for (const el of map.getContainer().querySelectorAll('.impact-label, .launch-site')) {
+      if (el.offsetWidth) taken.push(rel(el.getBoundingClientRect()));
+    }
+    const order = [...items].sort((a, b) => (b.m._amPri || 0) - (a.m._amPri || 0));
+    for (const o of order) {
+      const el = o.m.getElement(), card = el.querySelector('.target-time');
+      if (!card || !card.offsetWidth) continue;
+      const r = rel(card.getBoundingClientRect()), pad = { l: r.l - 3, t: r.t - 3, r: r.r + 3, b: r.b + 3 };
+      const off = r.r > box.width || r.b > box.height || r.t < 0;
+      if (off || taken.some(q => q.own !== el && hit(pad, q))) el.querySelector('.target-badge').classList.add('is-brief');
+      else taken.push(r);
     }
   }
 
@@ -650,13 +742,17 @@ class TrajectoryLayer {
       clock.append(speed);
     }
     wrap.append(clock);
+    // короткий варіант замість плашки, коли поруч тісно: лише скільки хвилин до цілі
+    const brief = document.createElement('span');
+    brief.className = 'target-brief';
+    brief.textContent = sp && sp.eta ? '→ ' + sp.eta + ' хв' : '';
+    wrap.append(brief);
     this.timers.push({ el: timer, start: it.started_ms });
-    if (it.count) {
-      const cnt = document.createElement('span');
-      cnt.className = 'target-count';
-      cnt.textContent = '×' + it.count;
-      wrap.append(cnt);
-    }
+    const cnt = document.createElement('span');
+    cnt.className = 'target-count';
+    cnt.dataset.own = it.count ? '×' + it.count : '';
+    cnt.textContent = cnt.dataset.own;
+    wrap.append(cnt);
 
     const m = L.marker([pos.lat, pos.lon], {
       pane: 'trajectoryMarkers', zIndexOffset: 200, keyboard: false,
@@ -879,7 +975,19 @@ class TrajectoryLayer {
 
       const mk = this.targetMarker(it, pos, heading, offsets[i], opacity, now);
       mk._amBase = offsets[i];
-      mk.on('click', e => { L.DomEvent.stop(e); this.showRoute(it.id); });
+      mk._amItem = it;
+      mk._amPri = trajPriority(it, now);
+      mk.on('click', e => {
+        L.DomEvent.stop(e);
+        const st = mk._amStack;
+        if (st && st.length > 1) {         // стопка: наблизити, щоб цілі розійшлися
+          const z = this.map.getZoom();
+          this.map.flyToBounds(L.latLngBounds(st.map(m => m.getLatLng())).pad(0.4),
+            { maxZoom: Math.max(z + 2, TRAJ_STACK_MAX_ZOOM), duration: 0.6 });
+          return;
+        }
+        this.showRoute(it.id);
+      });
       this.markerById.set(it.id, mk);
       this.group.addLayer(mk);
       if (this.focusId === it.id && now - this.focusAt < 8000) this.highlight(mk);
@@ -894,4 +1002,4 @@ class TrajectoryLayer {
   }
 }
 
-if (typeof module !== 'undefined') module.exports = { trajRoute, normalizeTrajectory, groupLaunchSites, trajMatchesFilter, trajAgeOpacity, impactZone, IMPACT_ZONES };
+if (typeof module !== 'undefined') module.exports = { trajPriority, trajClusters, trajStacks, trajRoute, normalizeTrajectory, groupLaunchSites, trajMatchesFilter, trajAgeOpacity, impactZone, IMPACT_ZONES };

@@ -624,6 +624,14 @@ body{padding-bottom:calc(var(--sheet-peek) + var(--sheet-bottom) + 24px)}
 .target-timer{color:var(--marker-color,#ff4545);font-variant-numeric:tabular-nums}
 .target-timer::before{content:"⏱ ";color:#e2e8f0;opacity:.75}
 .traj-compact .target-time{display:none}
+/* розвантаження карти: короткий чип замість плашки й стопки однакових цілей (trajectories.js → fitCards, trajStacks) */
+.target-brief{display:none;position:absolute;left:calc(100% + 4px);top:50%;transform:translateY(-50%);padding:1px 5px;border-radius:6px;background:rgba(11,16,25,.86);border:1px solid color-mix(in srgb,var(--marker-color,#ff4545) 55%,transparent);color:var(--marker-color,#ff4545);font:800 9.5px/1.25 system-ui,sans-serif;white-space:nowrap;pointer-events:none;box-shadow:0 1px 4px #000a}
+.target-badge.is-brief .target-time{display:none}
+.target-badge.is-brief .target-brief:not(:empty){display:block}
+.traj-compact .target-brief{display:none!important}
+.target-count:empty{display:none}
+.target-badge-wrap .target-badge.is-stack{box-shadow:4px -4px 0 -1px #0c121d,4px -4px 0 1px var(--marker-color,#ff4545),8px -8px 0 -1px #0c121d,8px -8px 0 1px color-mix(in srgb,var(--marker-color,#ff4545) 60%,transparent),0 2px 8px #000a;cursor:zoom-in}
+.target-badge.is-stack .target-count{background:var(--marker-color,#ff4545);color:#0b1019;border-color:#0b1019;top:-12px;right:-14px}
 
 /* ===== v27: зони можливого ураження ===== */
 .swatch-impact{width:16px;height:16px;flex:0 0 auto;border-radius:50%;border:1.5px dashed #c084fc;background:radial-gradient(circle,#c084fc66 0 38%,#c084fc14 40%)}
