@@ -36,6 +36,7 @@ const VOICE_PHRASES=Object.freeze({
  mixed:'Комбінована атака.',clear:'Відбій тривоги.',proximity:'Увага! Загроза поруч з вами.'
 });
 const VOICE_KEY='air-monitor.sound.voice.v1';
+const NIGHT_KEY='air-monitor.sound.night.v1';   // «Тихо вночі»: 23:00–07:00 лише загрози поруч / вашим місцям
 const CHIME={wave:'sine',gain:.09,notes:[[880,880,.12],[660,660,.18]]};
 const SOUND_PRIORITY=['proximity','ballistic','mig31','cruise','missile','impact','tac_avia','strat_avia','jet_uav','banderol','kab','drone','molniya','fpv','lancet','recon','pvo','mixed','general','clear'];
 const SOUND_MAX_PER_BATCH=3;
@@ -67,6 +68,10 @@ class AlertSounds{
    const v=documentRef.createElement('button');v.type='button';v.id='sound-voice';button.after(v);this.voiceButton=v;
    v.onclick=()=>{this.voiceOn=!this.voiceOn;try{storage?.setItem(VOICE_KEY,this.voiceOn?'on':'off')}catch{}this.render();
     if(this.voiceOn&&this.enabled){this.unlock();this.safePlay(['general'])}};
+   this.nightQuiet=false;try{this.nightQuiet=storage?.getItem(NIGHT_KEY)==='on'}catch{}
+   const n=documentRef.createElement('button');n.type='button';n.id='sound-night';v.after(n);this.nightButton=n;
+   n.title='З 23:00 до 07:00 за Києвом — звук і голос лише про загрози поруч із вами чи вашими місцями';
+   n.onclick=()=>{this.nightQuiet=!this.nightQuiet;try{storage?.setItem(NIGHT_KEY,this.nightQuiet?'on':'off')}catch{}this.render();};
   }
   this.doc=documentRef;this.storage=storage;this.contextFactory=contextFactory;this.context=null;this.enabled=true;this.pending=new Map();this.nodes=new Set();this.nextAt=0;this.unavailable=false;
   try{this.enabled=storage?.getItem(SOUND_KEY)!=='off'}catch{}
@@ -82,6 +87,8 @@ class AlertSounds{
  render(){
   if(this.voiceButton){this.voiceButton.textContent=`🗣 Озвучення загроз: ${this.voiceOn?'увімкнено':'вимкнено'}`;
    this.voiceButton.setAttribute('aria-pressed',String(this.voiceOn));this.voiceButton.hidden=!this.enabled;}
+  if(this.nightButton){this.nightButton.textContent=`🌙 Тихо вночі (23–07): ${this.nightQuiet?'увімкнено':'вимкнено'}`;
+   this.nightButton.setAttribute('aria-pressed',String(this.nightQuiet));this.nightButton.hidden=!this.enabled;}
   this.button.textContent=this.enabled?'Звук: увімкнено':'Звук: вимкнено';
   if(typeof iconNode==='function'&&this.button.prepend)this.button.prepend(iconNode(this.enabled?'sound_on':'sound_off'));
   this.button.setAttribute('aria-pressed',String(this.enabled));
@@ -123,6 +130,8 @@ class AlertSounds{
  play(types){
   if(!this.enabled||!this.ready||this.doc?.hidden)return;
   if(!types.length)return;
+  // «Тихо вночі»: лише те, що загрожує вам або вашим місцям
+  if(this.nightQuiet&&!types.includes('proximity')&&typeof amIsNight==='function'&&amIsNight())return;
   const list=[...new Set(types)].filter(t=>ALERT_SOUND_PATTERNS[t]).slice(0,SOUND_MAX_PER_BATCH);
   if(!list.length)return;
   if(this.voiceOn)this.announce(list).catch(e=>{console.warn('[AIR MONITOR VOICE]',e);this.beep(list)});

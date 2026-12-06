@@ -48,7 +48,7 @@ class AmModal {
     document.addEventListener('keydown', e => { if (e.key === 'Escape' && !this.root.hidden) this.close(); });
     document.body.append(this.root);
   }
-  open() { this.root.hidden = false; }
+  open() { this.root.hidden = false; if (typeof window !== 'undefined' && !(window.amModals ||= []).includes(this)) window.amModals.push(this); }
   close() { this.root.hidden = true; }
 }
 
@@ -177,6 +177,17 @@ class StatsPanel {
       body.append(amHourly(sum, { nowHour: nowH }));
       const parts = Object.entries(hourly).map(([g, arr]) => `${AM_GROUP_LABELS[g] || g}: ${arr.reduce((a, b) => a + b, 0)}`);
       body.append(amEl('div', 'caption', 'Нові цілі за годиною появи · ' + parts.join(' · ')));
+    }
+
+    const dirs = (s.directions || []).filter(x => x && x.label && x.count > 0);
+    if (dirs.length) {
+      body.append(amEl('h4', null, 'Найчастіші напрямки за добу'));
+      body.append(amBars(dirs.map(x => ({
+        label: x.label, value: x.count,
+        text: x.count + ' · ' + Object.entries(x.groups || {}).sort((a, b) => b[1] - a[1]).map(([g, n]) => `${AM_GROUP_LABELS[g] || g} ${n}`).join(', '),
+        color: '#f59e0b',
+      }))));
+      body.append(amEl('div', 'caption', 'Куди летіли цілі за останньою відомою точкою призначення. Кожна ціль — один раз.'));
     }
 
     const causes = Object.entries(s.by_cause || {}).filter(([, v]) => v.pvo + v.hit > 0);

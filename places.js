@@ -231,6 +231,13 @@ class PlacesPanel {
       .sort((a, b) => rank[a.n.mode] - rank[b.n.mode] || (a.n.eta ?? 999) - (b.n.eta ?? 999) || a.n.dist - b.n.dist);
     box.replaceChildren();
     box.hidden = !hot.length;
+    // нова загроза місцю — подія для вібрації й озвучення (app.js); повторно — лише коли загроза зникла й з'явилась знову
+    const ids = new Set(hot.map(x => x.p.id + '|' + x.n.mode));
+    for (const { p, n } of hot) {
+      if (this.hotIds && !this.hotIds.has(p.id + '|' + n.mode) && typeof window !== 'undefined')
+        window.dispatchEvent(new CustomEvent('am-place-threat', { detail: { name: p.name, type: n.t.threat_type, mode: n.mode } }));
+    }
+    this.hotIds = ids;
     for (const { p, n } of hot.slice(0, 3)) {
       const b = document.createElement('button');
       b.type = 'button';

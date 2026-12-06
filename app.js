@@ -10,6 +10,8 @@ $('fullscreen').onclick=full;
 const name=r=>r.startsWith('м.')||r==='АР Крим'?r:r+' область';
 for(const [r] of regions){const o=document.createElement('option');o.value=r;o.textContent=name(r);$('region').append(o)}$('region').value='Запорізька';
 let states={}, updated=0, failed=false, busy=false, lastError='';
+// вібрація Telegram при зміні статусу вибраної території; «Тривоги за добу» (ux.js AreaInsights)
+let hapticKey=null,hapticStatus=null,areaInsights=null;const tgHaptic=t=>{try{tg?.HapticFeedback?.notificationOccurred?.(t)}catch{}};
 /* ?capture=1 — режим запису кадрів для карти-GIF у боті (capture.js): без звуку, геопозиції й живого потоку */
 const CAPTURE=/[?&]capture=/.test(location.search);
 // вузький екран (телефон, Telegram WebApp): дробовий зум, інакше Україна на старті — дрібна пляма посеред Європи
@@ -336,6 +338,9 @@ function render(){
  const multiLabels=s==='active'&&Array.isArray(a.threat_types)&&a.threat_types.length>1?a.threat_types.map(t=>(TYPES[t]||TYPES.general).label).join(' + '):v.label;
  const previousReason=reasonUnknown&&a.last_reported_threat_type&&Number.isFinite(a.last_reported_threat_at_ms)?' · Раніше зазначено: '+(TYPES[a.last_reported_threat_type]||TYPES.general).label+' ('+dateText(a.last_reported_threat_at_ms)+', не підтверджено повторно)':'';
  $('threat-caption').textContent=(s==='active'?lv.hint+' · ':'')+multiLabels+(reasonUnknown?' · Причину не вказано':'')+(!city&&!district&&s==='active'&&a.scope==='district'?' · частина області':'')+(a.scope==='monitor'?' · офіційної тривоги в даних немає, цілі виявлено моніторинговими каналами':'')+previousReason+(city?' · статус міста або ширшої території':'')+(!city&&district&&s!=='unknown'&&a===region?' · за статусом області':'');
+ {const adv=$('threat-advice');if(adv){const t=!offline&&s==='active'&&typeof amAdvice==='function'?amAdvice([...activeIcons,...Object.keys(counts||{})]):null;adv.textContent=t?'⚡ '+t:'';adv.hidden=!t;}}
+ {const k=city||district||selected();if(!offline&&!replayMode&&!CAPTURE){if(hapticKey===k&&hapticStatus&&hapticStatus!==s){if(s==='active')tgHaptic('warning');else if(hapticStatus==='active'&&s==='ended')tgHaptic('success');}hapticKey=k;hapticStatus=s;}}
+ areaInsights?.render(selected());
  $('live-label').textContent=offline?'НЕАКТУАЛЬНО':archiveAt?'АРХІВ':s==='active'?'LIVE':'СТАТУС';$('mode').textContent=offline?'OFFLINE':archiveAt?'АРХІВ':'ONLINE';
  const ab=$('archive-banner');if(ab){ab.hidden=!archiveAt;if(archiveAt)ab.textContent='⚠ Немає зв’язку з сервером — показано останні відомі дані на '+dateText(archiveAt)+'. Обстановка могла змінитися!';}$('mode').dataset.online=String(!offline);
  $('updated').textContent=(updated?'Зв’язок перевірено: '+dateText(updated):'Немає даних')+(updated&&!backendTracks?' · ⚠ бекенд застарілий: оновіть бота, щоб бачити цілі з каналів':'');
@@ -635,22 +640,44 @@ const replay=map&&typeof ReplayController==='function'?new ReplayController(API_
 if($('replay-toggle'))$('replay-toggle').onclick=()=>{if(!replay)return;if(replay.active)replay.exit();else{replay.open();if(window.innerWidth<900)$('map')?.scrollIntoView({behavior:'smooth',block:'center'});}};
 const statsPanel=typeof StatsPanel==='function'?new StatsPanel(API_BASE,{types:TYPES,icon:k=>iconNode(k,(TYPES[k]||TYPES.general).label,'am-bar-glyph'),label:name}):null;
 const statusPanel=typeof StatusPanel==='function'?new StatusPanel(API_BASE):null;
+if(typeof AreaInsights==='function'&&!CAPTURE){areaInsights=new AreaInsights(API_BASE,{box:$('area-history'),label:name,types:TYPES});areaInsights.render(selected());}
 if($('stats-toggle'))$('stats-toggle').onclick=()=>statsPanel?.open();
 if($('status-toggle'))$('status-toggle').onclick=()=>statusPanel?.open().then(()=>{const u=statusPanel.data?.notify?.bot_username;if(u&&u!==botUsername){botUsername=u;placesPanel?.render();}});
 // ім'я бота для кнопки «🔔 У бот» — з /api/health (тихо, один раз; повтор через 2 хв при помилці)
 (function fetchBot(){statusPanel?.fetch().then(h=>{botUsername=h?.notify?.bot_username||null;placesPanel?.render();}).catch(()=>setTimeout(fetchBot,120000));})();
 /* Нічна тема: звичайна → нічна → авто (21:00–07:00 за Києвом) */
-const THEMES=[['day','☀ Тема: звичайна'],['night','🌙 Тема: нічна'],['auto','🌓 Тема: авто']];
-let themeMode='day';try{themeMode=storage?.getItem('am-theme')||'day'}catch{}
+const THEMES=[['day','☀ Тема: звичайна'],['night','🌙 Тема: нічна'],['auto','🌓 Тема: авто'],['light','🌤 Тема: світла карта']];
+let themeMode='day',themeSaved=false;try{const t=storage?.getItem('am-theme');if(t&&THEMES.some(x=>x[0]===t)){themeMode=t;themeSaved=true}}catch{}
+// у Telegram без власного вибору — як тема Telegram (світла → світла карта) і стежимо за її зміною
+if(!themeSaved&&tg?.initData&&tg.colorScheme==='light')themeMode='light';
+tg?.onEvent?.('themeChanged',()=>{if(!themeSaved&&tg?.initData){themeMode=tg.colorScheme==='light'?'light':'day';applyTheme();}});
 function applyTheme(){
  const h=Number(new Date().toLocaleString('en-GB',{timeZone:'Europe/Kyiv',hour:'2-digit',hour12:false}))%24;
  const night=themeMode==='night'||(themeMode==='auto'&&(h>=21||h<7));
- document.documentElement.dataset.theme=night?'night':'day';
+ document.documentElement.dataset.theme=themeMode==='light'?'light':night?'night':'day';
  const b=$('theme-toggle');if(b){const t=THEMES.find(x=>x[0]===themeMode)||THEMES[0];b.textContent=t[1];b.setAttribute('aria-pressed',String(night));}
  try{tg?.setHeaderColor(night?'#05070b':'#0b1019')}catch{}
 }
-if($('theme-toggle'))$('theme-toggle').onclick=()=>{const i=THEMES.findIndex(x=>x[0]===themeMode);themeMode=THEMES[(i+1)%THEMES.length][0];try{storage?.setItem('am-theme',themeMode)}catch{}applyTheme();};
+if($('theme-toggle'))$('theme-toggle').onclick=()=>{const i=THEMES.findIndex(x=>x[0]===themeMode);themeMode=THEMES[(i+1)%THEMES.length][0];try{storage?.setItem('am-theme',themeMode)}catch{}themeSaved=true;applyTheme();};
 applyTheme();setInterval(applyTheme,5*60000);
+/* Кольори для дальтоніків, економ-режим, «На головний екран», кнопка «Назад» Telegram (ux.js) */
+let ecoMode=null,ecoAuto=false;
+function applyEco(){const v=ecoMode?ecoMode.get():'auto',on=v==='on'||(v==='auto'&&ecoAuto);document.documentElement.classList.toggle('eco',on);
+ const b=$('eco-toggle');if(b&&v==='auto')b.textContent='🔋 Економ: авто'+(ecoAuto?' (увімк. — мало заряду)':'');}
+if(typeof amCycle==='function'&&!CAPTURE){
+ amCycle($('cb-toggle'),storage,'am-cb',[['off','👁 Кольори: звичайні'],['on','👁 Кольори: для дальтоніків']],v=>document.documentElement.classList.toggle('cb-mode',v==='on'));
+ ecoMode=amCycle($('eco-toggle'),storage,'am-eco',[['auto','🔋 Економ: авто'],['on','🔋 Економ: увімкнено'],['off','🔋 Економ: вимкнено']],applyEco);
+ amEcoAuto(on=>{ecoAuto=on;applyEco();});
+ amHomeScreen(tg,$('home-toggle'),amToast);
+ amTelegramBack(tg,[
+  {open:()=>Boolean(document.querySelector('.am-onboard')),close:()=>document.querySelector('.am-onboard')?.remove()},
+  {open:()=>(window.amModals||[]).some(m=>!m.root.hidden),close:()=>(window.amModals||[]).filter(m=>!m.root.hidden).forEach(m=>m.close())},
+  {open:()=>{const p=$('lg-panel');return Boolean(p&&!p.hidden)},close:()=>window.amLegend?.toggle()},
+  {open:()=>Boolean(replay?.active),close:()=>replay.exit()},
+  {open:()=>Boolean(window.amSheet?.expanded()),close:()=>window.amSheet.collapse()},
+ ]);
+ window.addEventListener('am-place-threat',e=>{tgHaptic('error');if(!replayMode)alertSounds.safePlay(['proximity',e.detail?.type||'general']);});
+}else if($('home-toggle'))$('home-toggle').hidden=true;
 /* PWA: застосунок працює й відкривається без мережі (останній знімок — у localStorage) */
 if(!CAPTURE&&'serviceWorker' in navigator&&location.protocol==='https:')window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
 $('refresh').onclick=refresh;

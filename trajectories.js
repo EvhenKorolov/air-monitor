@@ -729,6 +729,15 @@ class TrajectoryLayer {
       conf.title = trajReliability(it);
       wrap.append(conf);
     }
+    // «12′» — скільки хвилин тому було останнє повідомлення (лише коли ціль уже не свіжа)
+    const ageMin = Number.isFinite(it.at_ms) ? Math.floor((now - it.at_ms) / 60000) : NaN;
+    if (ageMin >= 10) {
+      const age = document.createElement('span');
+      age.className = 'target-age';
+      age.textContent = ageMin >= 120 ? Math.floor(ageMin / 60) + 'г' : ageMin + '′';
+      age.title = 'Останнє повідомлення ' + ageMin + ' хв тому';
+      wrap.append(age);
+    }
     if (Number.isFinite(heading)) {
       const dir = document.createElement('span');
       dir.className = 'target-heading';
@@ -794,7 +803,7 @@ class TrajectoryLayer {
     m.bindTooltip(glassTip({
       color: v.color, glyph,
       title: (it.model ? it.model + ' · ' : '') + v.label,
-      sub: [it.count ? `${it.count} шт.` : '', it.sources.length ? it.sources.slice(0, 3).map(x => '@' + x).join(' ') : ''].filter(Boolean).join(' · '),
+      sub: [it.count ? `${it.count} шт.` : '', it.sources.length ? (it.sources.length > 1 ? `${it.sources.length} канали: ` : 'канал ') + it.sources.map(x => '@' + x).join(' ') : ''].filter(Boolean).join(' · '),
       rows: [
         ['pin', where],
         course ? [it.target.role === 'strike' ? 'zone' : 'target', course] : null,
@@ -804,7 +813,7 @@ class TrajectoryLayer {
         z ? ['zone', `ураження ≈${z.coreKm.toFixed(1)} км · відхилення до ${z.outerKm.toFixed(0)} км` +
           (z.factor > 1.08 ? ' (ширше: ціль далеко / давно без оновлень)' : z.factor < 0.92 ? ' (уточнено: ціль близько)' : '')] : null,
         this.myEta ? this.myEta(it) : null,
-        ['radio', trajReliability(it) + ' · оновлено ' + trajAgeText(it.at_ms, now)],
+        ['radio', trajReliability(it) + ' · оновлено ' + trajAgeText(it.at_ms, now) + (Number.isFinite(it.at_ms) ? ' (' + trajClock(it.at_ms) + ')' : '')],
       ],
       note: avia && it.inferred ? 'Позиція літака орієнтовна: за напрямком пусків'
         : it.ru ? 'Дані російських моніторингових каналів — не перевірені' : '',

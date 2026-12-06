@@ -151,6 +151,7 @@
     }
     if (remember && desktop) { try { localStorage.setItem(LG_KEY, open ? '1' : '0'); } catch { /* */ } }
   }
+  window.amSheet = { expanded: () => active && state !== 'peek', collapse: () => setState('peek') };
   window.amLegend = { toggle: () => setLegendOpen(lgPanel ? lgPanel.hidden : false), open: () => setLegendOpen(true) };
 
   function syncTheme(el) {
@@ -196,6 +197,7 @@
     move($('area-reasons'), ov);
     move($('region-summary'), ov);
     move(q('.sidebar > .timer'), ov);
+    move($('area-history'), ov);
     move(q('.sidebar > .stats'), ov);
     move($('updated'), ov);
     move(q('.sidebar > .notice'), ov);
@@ -244,6 +246,7 @@
     const time = float.querySelector('.mf-time');
     move(q('.sidebar > .timer'), time);
     move(q('.sidebar > .stats'), time);
+    move($('area-history'), main);
     const foot = float.querySelector('.mf-foot');
     move($('updated'), foot);
     move(q('.sidebar > .notice'), foot);

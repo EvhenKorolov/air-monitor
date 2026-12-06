@@ -1589,3 +1589,40 @@ path.place-ring.is-danger{animation:place-ring 1.6s ease-in-out infinite}
  font:600 13px/1.2 system-ui,-apple-system,sans-serif;color:#e8eef7;background:rgba(96,165,250,.1);border:1px solid rgba(96,165,250,.35)}
 .lg-open-btn::after{content:"›";margin-left:auto;font-size:18px;opacity:.7}
 
+/* ===== v86: порада, тривоги за добу, свіжість цілей, світла карта, дальтонізм, економ ===== */
+.threat-advice{margin-top:9px;padding:8px 10px;border-radius:10px;font-size:12.5px;line-height:1.4;font-weight:600;color:#fff;
+ background:color-mix(in srgb,var(--a,#ff5a4a) 14%,transparent);border:1px solid color-mix(in srgb,var(--a,#ff5a4a) 45%,transparent)}
+.threat-advice[hidden]{display:none}
+.area-history{display:flex;flex-direction:column;gap:5px;padding:10px 12px;border-radius:14px;background:#ffffff08;border:1px solid #ffffff15;font-size:11.5px;color:#c7d2e0}
+.area-history[hidden]{display:none}
+.ah-head{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.ah-head b{font-size:12px;color:#e8eef7}
+.ah-head small{color:#9fb0c5;font-size:11px}
+.ah-track{position:relative;height:10px;border-radius:5px;background:rgba(53,216,120,.2);overflow:hidden}
+.ah-track i{position:absolute;top:0;bottom:0;background:#ff5a4a;border-radius:2px}
+.ah-track i.is-active{background:repeating-linear-gradient(45deg,#ff5a4a 0 4px,#ff9a8c 4px 8px)}
+.ah-ticks{display:flex;justify-content:space-between;font-size:9.5px;color:#7d8da3}
+.ah-avg,.ah-dirs{color:#aebccd;line-height:1.4}
+.ah-dirs b{color:#dbe4ef;font-weight:650}
+#m-float.is-compact .ah-avg,#m-float.is-compact .ah-dirs,#m-float.is-squeezed .area-history{display:none}
+.target-age{position:absolute;bottom:-6px;left:-10px;z-index:2;padding:0 3px;border-radius:6px;font:700 8.5px/12px system-ui,sans-serif;
+ color:#e5e7eb;background:rgba(15,23,38,.92);border:1px solid rgba(255,255,255,.28);pointer-events:none}
+
+/* 7. Світла карта (тема Telegram або вибір у «Тема») — панелі лишаються темними «склом» */
+html[data-theme="light"] .leaflet-tile-pane{filter:grayscale(.3) saturate(.9)}
+html[data-theme="light"] .mapwrap,html[data-theme="light"] #map{background:#e9edf2}
+
+/* 8. Кольори для дальтоніків: червоний → помаранчевий зі штрихуванням, зелений → синій */
+html.cb-mode :is(.leaflet-oblastAreas-pane,.leaflet-districtAreas-pane,.leaflet-overlay-pane) path[fill="#ff3b3b"]{fill:url(#am-hatch-red);fill-opacity:.85}
+html.cb-mode :is(.leaflet-oblastAreas-pane,.leaflet-districtAreas-pane,.leaflet-overlay-pane) path[stroke="#ff3b3b"],html.cb-mode :is(.leaflet-oblastAreas-pane,.leaflet-districtAreas-pane,.leaflet-overlay-pane) path[stroke="#b91c1c"]{stroke:#e66100}
+html.cb-mode :is(.leaflet-oblastAreas-pane,.leaflet-districtAreas-pane,.leaflet-overlay-pane) path[fill="#35d878"]{fill:#3b8bff}
+html.cb-mode :is(.leaflet-oblastAreas-pane,.leaflet-districtAreas-pane,.leaflet-overlay-pane) path[stroke="#35d878"],html.cb-mode :is(.leaflet-oblastAreas-pane,.leaflet-districtAreas-pane,.leaflet-overlay-pane) path[stroke="#15803d"]{stroke:#3b8bff}
+html.cb-mode :is(.leaflet-oblastAreas-pane,.leaflet-districtAreas-pane,.leaflet-overlay-pane) path[fill="#ffc928"]{fill:#ffe14d}
+html.cb-mode :is(.legend-levels,.lg-mini,.pm-legend) i[style*="#ff3b3b"]{background:repeating-linear-gradient(45deg,#e66100 0 3px,#ffb27a 3px 5px)!important}
+html.cb-mode :is(.legend-levels,.lg-mini,.pm-legend) i[style*="#35d878"]{background:#3b8bff!important}
+html.cb-mode .ah-track{background:rgba(59,139,255,.25)}
+html.cb-mode .ah-track i{background:#e66100}
+html.cb-mode .ah-track i.is-active{background:repeating-linear-gradient(45deg,#e66100 0 4px,#ffb27a 4px 8px)}
+
+/* 9. Економ: без анімацій і розмиття — менше роботи для GPU й батареї */
+html.eco *,html.eco *::before,html.eco *::after{animation:none!important;transition:none!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
