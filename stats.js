@@ -231,6 +231,48 @@ class StatusPanel {
     }
   }
 
+  /** «Самонавчання розбору»: тіньовий розбір Gemini і розмітка спірних випадків (services/ai_label.py). */
+  renderLearning(a, now) {
+    const body = this.modal.body;
+    if (!a) return;
+    body.append(amEl('h4', null, '🧠 Самонавчання розбору'));
+    const check = (ok, title, detail, warn = false) => {
+      const row = amEl('div', 'am-check ' + (ok ? 'is-ok' : warn ? 'is-warn' : 'is-bad'));
+      row.append(amEl('span', 'am-check-dot', ok ? '✓' : warn ? '!' : '✕'), amEl('b', null, title), amEl('span', null, detail));
+      body.append(row);
+    };
+    if (!a.enabled) { check(false, 'Тіньовий розбір Gemini', 'вимкнено (AI_SHADOW=0)', true); return; }
+    const pause = a.backoff_s > 0 ? ` · пауза через ліміт ще ${Math.ceil(a.backoff_s / 60)} хв` : '';
+    check(!a.backoff_s, 'Тіньовий розбір Gemini',
+      `розібрано ${a.done} · у черзі ${a.queue} · запитів за годину ${a.calls_last_hour}${pause}`, true);
+    const L = a.labeling;
+    if (!L) return;
+    const v = L.verdicts || {}, lab = L.labels || {};
+    const total = Object.values(v).reduce((x, y) => x + y, 0);
+    const agree = v.agree || 0;
+    const disputed = total - agree;
+    if (!total) { check(true, 'Розмітка', `за ${L.days} дн. журнал ще порожній`, true); return; }
+    const pct = Math.round(agree / total * 100);
+    check(pct >= 80, 'Збіг регулярок і ШІ', `${pct}% з ${total} повідомлень за ${L.days} дн. · спірних: ${disputed}`, true);
+    const auto = (lab.auto_regex || 0) + (lab.auto_ai || 0);
+    const manual = (lab.regex || 0) + (lab.ai || 0) + (lab.none || 0);
+    check(L.pending === 0, 'Розмітка спірних',
+      `вручну: ${manual} · автоматично: ${auto} · чекають: ${L.pending}` +
+      (L.digest_sent_ms ? ` · добірку надіслано ${amAgo(L.digest_sent_ms, now)}` : ` · добірка щодня о ${L.hour}:00`), true);
+    const rows = [
+      { label: 'Вірно регулярки', value: lab.regex || 0, color: '#60a5fa' },
+      { label: 'Вірно ШІ', value: lab.ai || 0, color: '#a78bfa' },
+      { label: 'Обидва неправі', value: lab.none || 0, color: '#f87171' },
+      { label: 'Авто: регулярки', value: lab.auto_regex || 0, color: '#93c5fd' },
+      { label: 'Авто: ШІ', value: lab.auto_ai || 0, color: '#c4b5fd' },
+    ].filter(r => r.value);
+    if (rows.length) body.append(amBars(rows));
+    body.append(amEl('div', 'caption',
+      `Регулярки вирішують, що потрапляє на карту; Gemini паралельно розбирає частину повідомлень. Спірні випадки адмін ` +
+      `розмічає в боті, а якщо ${L.auto_channels}+ інших канали за ±${L.window_min} хв повідомили те саме — мітка ставиться сама. ` +
+      `Розмічені приклади — основа для виправлення регулярок.`));
+  }
+
   render(h) {
     const body = this.modal.body;
     body.replaceChildren();
@@ -259,6 +301,8 @@ class StatusPanel {
       const disk = Object.entries(sys.disk || {}).filter(([, v]) => v.files).map(([k, v]) => `${k}: ${v.files} ф., ${v.mb} МБ`).join(' · ');
       check(pct < 85, 'Пам’ять сервера', `${sys.memory_mb} з ${sys.memory_limit_mb} МБ (${pct}%)` + (pct >= 85 ? ' — ризик R14, карта в боті малюється спрощено' : '') + (disk ? ` · тимчасові файли — ${disk}` : ''), pct < 100);
     }
+
+    this.renderLearning(h.ai_shadow, now);
 
     const chans = (h.channels || []).slice().sort((a, b) => (a.ru - b.ru) || ((a.age_min ?? 1e9) - (b.age_min ?? 1e9)));
     body.append(amEl('h4', null, `Канали (${chans.length})`));
