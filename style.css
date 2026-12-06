@@ -1466,3 +1466,33 @@ body.is-power .leaflet-tooltip-pane .route-label,body.is-power .public-advisorie
  color:#fff;background:rgba(0,0,0,.22);font:700 13px/26px system-ui,-apple-system,sans-serif}
 .proximity-banner .pb-close:hover{background:rgba(0,0,0,.4)}
 .proximity-banner.is-moved{transform:none}
+
+/* «Загроза моїм місцям»: чип з підлітним часом біля зірки, коло 5 км, пунктир від цілі, смуга над чипами цілей */
+.place-pin-wrap{position:relative}
+.place-chip{position:absolute;left:24px;top:50%;transform:translateY(-50%);white-space:nowrap;padding:2px 7px;border-radius:999px;
+ font:700 11px/1.4 system-ui,sans-serif;color:#fff;background:#b91c1c;border:1px solid #fecaca66;box-shadow:0 2px 6px #0008;pointer-events:none}
+.place-chip.is-warn{background:#b45309;border-color:#fde68a66}
+.place-pin-wrap.is-hot .place-pin svg{animation:place-hot 1.2s ease-in-out infinite}
+@keyframes place-hot{50%{transform:scale(1.25)}}
+path.place-ring.is-danger{animation:place-ring 1.6s ease-in-out infinite}
+@keyframes place-ring{50%{stroke-opacity:.35;fill-opacity:.02}}
+@media (prefers-reduced-motion:reduce){.place-pin-wrap.is-hot .place-pin svg,path.place-ring.is-danger{animation:none}}
+.me-threat{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.me-threat[hidden]{display:none}
+.me-threat-item{display:inline-flex;align-items:center;gap:4px;padding:6px 10px;border-radius:12px;font-size:12px;font-weight:600;
+ color:#fff;background:#7f1d1dcc;border:1px solid #f8717188;cursor:pointer;text-align:left}
+.me-threat-item.is-warn{background:#78350fcc;border-color:#fbbf2488}
+.m-peek .me-threat{margin:0;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+.m-peek .me-threat-item{flex:none;padding:5px 9px}
+.place-tg-offer{display:grid;grid-template-columns:1fr auto;gap:6px 8px;align-items:center;margin:2px 0 8px;padding:8px 10px;border-radius:12px;
+ background:#1e3a8a33;border:1px solid #60a5fa55;font-size:12px;color:#dbeafe}
+.place-tg-offer span{grid-column:1/-1}
+.place-tg-offer button{padding:6px 10px;border-radius:9px;font-size:12px;font-weight:600}
+.place-tg-offer .is-primary{background:#2563eb;border-color:#3b82f6;color:#fff}
+.place-tg-offer .is-ghost{background:transparent}
+/* комп’ютер: нижня панель — один рядок; лишаємо найтерміновіше місце, щоб не тіснити чипи цілей */
+@media(min-width:800px){
+.m-peek .me-threat{flex:0 1 auto;min-width:0}
+.m-peek .me-threat-item{display:block;max-width:280px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.m-peek .me-threat-item:nth-child(n+2){display:none}
+}

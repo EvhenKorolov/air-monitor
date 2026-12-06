@@ -123,6 +123,7 @@
     if (!npSlot) { npSlot = document.createElement('div'); npSlot.className = 'm-np-slot'; }
     peek.append(npSlot);
     move($('area-filter-pill'), peek);
+    move($('me-threat'), peek);
     move($('threat-counts'), peek);
     const ov = pane('overview');
     move(q('.region-controls'), ov);
@@ -181,6 +182,7 @@
     move($('threat-key'), legend);
     // нижня панель: фільтр областей + чипи цілей + вкладки
     move($('area-filter-pill'), peek);
+    move($('me-threat'), peek);
     move($('threat-counts'), peek);
     const pl = pane('places');
     move($('places'), pl);

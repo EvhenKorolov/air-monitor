@@ -6,6 +6,9 @@
 const PLACES_KEY = 'am-places';
 const PLACES_MAX = 5;
 const PLACE_NAMES = { h: 'Дім', w: 'Робота', p: 'Батьки', s: 'Школа', o: 'Місце' };
+const PLACES_TG_ASKED_KEY = 'am-places-tg-asked';   // місця, для яких уже запропонували сповіщення в боті
+const PLACE_RING_KM = 5;
+const PLACE_DANGER = ['inside', 'target', 'approach'];
 const AM_AVIA = ['tac_avia', 'mig31', 'strat_avia'];
 
 function amDistKm(a, b) {
@@ -25,6 +28,11 @@ function amSegDistKm(p, a, b) {
   return { km: Math.hypot(ax + t * dx, ay + t * dy), t };
 }
 
+/** «поруч» / «350 м» / «2,4 км» / «35 км» */
+const amKmText = d => d < 0.3 ? 'поруч' : d < 1 ? Math.round(d * 1000) + ' м' : d.toFixed(d < 10 ? 1 : 0).replace('.', ',') + ' км';
+
+const amEsc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+
 const amPt = p => p && Number.isFinite(Number(p.lat)) && Number.isFinite(Number(p.lon)) ? { lat: +p.lat, lon: +p.lon, label: p.label, role: p.role, scope: p.scope } : null;
 
 /**
@@ -40,16 +48,16 @@ function amThreatTo(t, point, radiusKm = 5) {
   const eta = km => speed ? Math.max(1, Math.round(km / speed * 60)) : null;
   if (cur && cur.scope !== 'region') {
     const d = amDistKm(point, cur);
-    if (d <= radiusKm) return { dist: d, eta: 0, mode: 'inside' };
+    if (d <= radiusKm) return { dist: d, eta: 0, mode: 'inside', from: cur };
     if (tgt && tgt.role !== 'strike') {
       const s = amSegDistKm(point, cur, tgt);
-      if (s.t > 0 && s.km <= Math.max(radiusKm, 8) && d <= 400) return { dist: d, eta: eta(d), mode: 'approach' };
+      if (s.t > 0 && s.km <= Math.max(radiusKm, 8) && d <= 400) return { dist: d, eta: eta(d), mode: 'approach', from: cur };
     }
-    return { dist: d, eta: null, mode: 'far' };
+    return { dist: d, eta: null, mode: 'far', from: cur };
   }
   if (tgt && tgt.scope !== 'region' && tgt.role !== 'strike') {
     const d = amDistKm(point, tgt);
-    if (d <= Math.max(radiusKm, 10)) return { dist: d, eta: null, mode: 'target' };
+    if (d <= Math.max(radiusKm, 10)) return { dist: d, eta: null, mode: 'target', from: null };
   }
   return null;
 }
@@ -92,6 +100,9 @@ class PlacesPanel {
     this.fix = null;
     this.items = { trajectories: [], impacts: [] };
     this.picking = false;
+    this.near = new Map();      // id місця → найближча загроза (див. nearest)
+    this.justAdded = null;      // щойно додане місце — під ним пропозиція сповіщень у боті
+    this.strip = document.getElementById('me-threat');
     this.layer = map ? L.layerGroup().addTo(map) : null;
     if (map) {
       map.on('ownlocation', e => { this.fix = { lat: e.lat, lon: e.lon }; this.renderHead(); });
@@ -120,6 +131,8 @@ class PlacesPanel {
     if (this.places.length >= PLACES_MAX) return false;
     const dup = this.places.find(p => amDistKm(p, { lat, lon }) < 0.15);
     if (dup) dup.name = name; else this.places.push({ id: Date.now().toString(36), name, lat: +lat.toFixed(5), lon: +lon.toFixed(5) });
+    const id = (dup || this.places[this.places.length - 1]).id;
+    if (!this.tgAsked().includes(id)) this.justAdded = id;
     this.save();
     this.render();
     return true;
@@ -129,6 +142,50 @@ class PlacesPanel {
     this.places = this.places.filter(p => p.id !== id);
     this.save();
     this.render();
+  }
+
+  tgAsked() {
+    try { return JSON.parse(this.storage?.getItem(PLACES_TG_ASKED_KEY) || '[]'); } catch { return []; }
+  }
+
+  markTgAsked(id) {
+    try { this.storage?.setItem(PLACES_TG_ASKED_KEY, JSON.stringify(this.tgAsked().concat(id).slice(-20))); } catch { /* приватний режим */ }
+    if (this.justAdded === id) this.justAdded = null;
+  }
+
+  openBot(link) {
+    try { if (this.tg?.openTelegramLink) this.tg.openTelegramLink(link); else window.open(link, '_blank', 'noopener'); } catch { window.open(link, '_blank', 'noopener'); }
+  }
+
+  /** Коротко для карти й смуги: «РЕАКТ ≈7 хв», «БПЛА 2,4 км», «КАБ: курс сюди». */
+  threatShort(n) {
+    const v = this.types[n.t.threat_type] || this.types.general || {};
+    const what = (v.short || v.label || 'Ціль') + (n.t.count > 1 ? ' ×' + n.t.count : '');
+    const km = amKmText(n.dist);
+    if (n.mode === 'target') return what + ': курс сюди';
+    if (n.mode === 'approach' && n.eta) return what + ' ≈' + n.eta + ' хв';
+    return what + ' ' + km;
+  }
+
+  /** Смуга «⚠ Дім: РЕАКТ ≈7 хв» над чипами цілей — видно, не відкриваючи «Мої місця». */
+  renderStrip() {
+    const box = this.strip;
+    if (!box) return;
+    const rank = { inside: 0, target: 1, approach: 2 };
+    const hot = this.places.map(p => ({ p, n: this.near.get(p.id) })).filter(x => x.n && PLACE_DANGER.includes(x.n.mode))
+      .sort((a, b) => rank[a.n.mode] - rank[b.n.mode] || (a.n.eta ?? 999) - (b.n.eta ?? 999) || a.n.dist - b.n.dist);
+    box.replaceChildren();
+    box.hidden = !hot.length;
+    for (const { p, n } of hot.slice(0, 3)) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'me-threat-item ' + (n.mode === 'approach' ? 'is-warn' : 'is-danger');
+      b.title = 'Показати «' + p.name + '» на карті';
+      const name = document.createElement('b'); name.textContent = p.name + ':';
+      b.append('⚠ ', name, ' ' + this.threatShort(n));
+      b.onclick = () => this.onFocus(p);
+      box.append(b);
+    }
   }
 
   /** Невеликий вибір назви прямо в панелі (без системних prompt — у Telegram WebView вони незручні). */
@@ -173,8 +230,8 @@ class PlacesPanel {
     if (!n) return { text: 'Поруч загроз не видно', cls: 'is-calm' };
     const v = this.types[n.t.threat_type] || this.types.general || {};
     const what = (v.short || v.label || 'Ціль') + (n.t.count > 1 ? ' ×' + n.t.count : '');
-    const km = n.dist < 1 ? Math.round(n.dist * 1000) + ' м' : n.dist.toFixed(n.dist < 10 ? 1 : 0).replace('.', ',') + ' км';
-    if (n.mode === 'inside') return { text: `⚠ ${what} за ${km}`, cls: 'is-danger' };
+    const km = amKmText(n.dist);
+    if (n.mode === 'inside') return { text: `⚠ ${what} ${n.dist < 0.3 ? 'поруч' : 'за ' + km}`, cls: 'is-danger' };
     if (n.mode === 'target') return { text: `⚠ ${what}: курс сюди`, cls: 'is-danger' };
     if (n.mode === 'approach') return { text: `${what} летить сюди · ${km}` + (n.eta ? ` · ≈${n.eta} хв` : ''), cls: 'is-warn' };
     return { text: `${what} за ${km}`, cls: 'is-far' };
@@ -209,10 +266,11 @@ class PlacesPanel {
       list.append(e);
     }
     const bot = this.botUsername();
+    this.near = new Map(this.places.map(p => [p.id, this.nearest(p)]));
     for (const p of this.places) {
       const area = this.areaOf(p.lat, p.lon);
       const st = area ? this.statusOf(area) : null;
-      const near = this.threatText(this.nearest(p));
+      const near = this.threatText(this.near.get(p.id));
       const row = document.createElement('div');
       row.className = 'place-row';
       row.style.setProperty('--place-color', st?.color || '#8693a5');
@@ -233,7 +291,7 @@ class PlacesPanel {
       if (link) {
         const b = document.createElement('button');
         b.type = 'button'; b.className = 'place-btn'; b.textContent = '🔔'; b.title = 'Сповіщення в Telegram-боті для цього місця';
-        b.onclick = () => { try { if (this.tg?.openTelegramLink) this.tg.openTelegramLink(link); else window.open(link, '_blank', 'noopener'); } catch { window.open(link, '_blank', 'noopener'); } };
+        b.onclick = () => { this.markTgAsked(p.id); this.openBot(link); this.render(); };
         row.append(b);
       }
       const del = document.createElement('button');
@@ -241,16 +299,45 @@ class PlacesPanel {
       del.onclick = () => this.remove(p.id);
       row.append(del);
       list.append(row);
+      if (link && this.justAdded === p.id) list.append(this.tgOffer(p, link));
     }
+    this.renderStrip();
     this.draw();
+  }
+
+  /** Одразу після додавання місця: сповіщення в боті працюють і тоді, коли карта закрита. */
+  tgOffer(p, link) {
+    const box = document.createElement('div');
+    box.className = 'place-tg-offer';
+    const t = document.createElement('span');
+    t.textContent = `Отримувати тривоги й загрози поруч з «${p.name}» у Telegram — навіть коли карта закрита?`;
+    const yes = document.createElement('button');
+    yes.type = 'button'; yes.className = 'is-primary'; yes.textContent = '🔔 Увімкнути в боті';
+    yes.onclick = () => { this.markTgAsked(p.id); this.openBot(link); this.render(); };
+    const no = document.createElement('button');
+    no.type = 'button'; no.className = 'is-ghost'; no.textContent = 'Не зараз';
+    no.onclick = () => { this.markTgAsked(p.id); this.render(); };
+    box.append(t, yes, no);
+    return box;
   }
 
   draw() {
     if (!this.layer) return;
     this.layer.clearLayers();
     for (const p of this.places) {
-      const html = `<span class="place-pin"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8l2.7 5.6 6.1.8-4.5 4.2 1.1 6-5.4-2.9-5.4 2.9 1.1-6-4.5-4.2 6.1-.8Z" fill="#facc15" stroke="#1f2937" stroke-width="1.3" stroke-linejoin="round"/></svg></span>`;
-      const m = L.marker([p.lat, p.lon], { icon: L.divIcon({ className: 'place-pin-wrap', html, iconSize: [22, 22], iconAnchor: [11, 11] }), keyboard: false, zIndexOffset: 300 });
+      const n = this.near.get(p.id);
+      const hot = n && PLACE_DANGER.includes(n.mode) ? n : null;
+      const cls = hot ? (hot.mode === 'approach' ? 'is-warn' : 'is-danger') : '';
+      if (hot) {
+        // коло «загроза поруч» і пунктир від цілі до місця
+        this.layer.addLayer(L.circle([p.lat, p.lon], { radius: PLACE_RING_KM * 1000, interactive: false,
+          className: 'place-ring ' + cls, color: hot.mode === 'approach' ? '#f59e0b' : '#ef4444', weight: 2, fillOpacity: 0.08 }));
+        if (hot.from) this.layer.addLayer(L.polyline([[hot.from.lat, hot.from.lon], [p.lat, p.lon]], { interactive: false,
+          className: 'place-threat-line ' + cls, color: hot.mode === 'approach' ? '#f59e0b' : '#ef4444', weight: 2, dashArray: '6 6', opacity: 0.9 }));
+      }
+      const chip = hot ? `<span class="place-chip ${cls}">${amEsc(this.threatShort(hot))}</span>` : '';
+      const html = chip + `<span class="place-pin"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8l2.7 5.6 6.1.8-4.5 4.2 1.1 6-5.4-2.9-5.4 2.9 1.1-6-4.5-4.2 6.1-.8Z" fill="#facc15" stroke="#1f2937" stroke-width="1.3" stroke-linejoin="round"/></svg></span>`;
+      const m = L.marker([p.lat, p.lon], { icon: L.divIcon({ className: 'place-pin-wrap' + (hot ? ' is-hot' : ''), html, iconSize: [22, 22], iconAnchor: [11, 11] }), keyboard: false, zIndexOffset: hot ? 900 : 300 });
       m.bindTooltip(p.name, { direction: 'top', offset: [0, -10] });
       m.on('click', () => this.onFocus(p));
       this.layer.addLayer(m);
@@ -258,4 +345,4 @@ class PlacesPanel {
   }
 }
 
-if (typeof module !== 'undefined') module.exports = { amDistKm, amSegDistKm, amThreatTo, amTowardAny, placeDeepLink, PLACE_NAMES };
+if (typeof module !== 'undefined') module.exports = { amKmText, amDistKm, amSegDistKm, amThreatTo, amTowardAny, placeDeepLink, PLACE_NAMES };
