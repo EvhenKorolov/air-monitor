@@ -185,6 +185,42 @@ function trajRoute(it) {
   return out;
 }
 
+/**
+ * Шлях плавного переміщення піктограми з попередньої показаної точки prev у нову позицію:
+ * уздовж повідомленого маршруту (route), якщо prev на ньому, інакше — по прямій.
+ * → { pts: [[lat, lon], ...], prefix: [[lat, lon], ...] } — prefix: уже пройдена частина маршруту до prev.
+ */
+function trajMovePath(prev, route, pos) {
+  const P = p => [p.lat, p.lon];
+  if (!Array.isArray(route) || route.length < 2) return { pts: [P(prev), P(pos)], prefix: [] };
+  let k = -1, best = Infinity;
+  route.forEach((q, i) => { const d = trajKm(q, prev); if (d < best) { best = d; k = i; } });
+  if (best > 30 || k >= route.length - 1) return { pts: [P(prev), P(pos)], prefix: route.slice(0, -1).map(P) };
+  const mid = route.slice(k + 1, -1).map(P);
+  return { pts: [P(prev), ...mid, P(pos)], prefix: route.slice(0, k + 1).map(P) };
+}
+
+/** Точка на ламаній pts за часткою f довжини (0…1) і індекс відрізка. */
+function trajAlong(pts, f) {
+  const seg = [];
+  let total = 0;
+  for (let i = 1; i < pts.length; i++) {
+    const d = Math.hypot(pts[i][0] - pts[i - 1][0], (pts[i][1] - pts[i - 1][1]) * Math.cos(pts[i][0] * Math.PI / 180));
+    seg.push(d); total += d;
+  }
+  if (!total) return { p: pts[pts.length - 1], i: pts.length - 1 };
+  let left = Math.max(0, Math.min(1, f)) * total;
+  for (let i = 0; i < seg.length; i++) {
+    if (left <= seg[i] || i === seg.length - 1) {
+      const t = seg[i] ? Math.min(1, left / seg[i]) : 1;
+      const a = pts[i], b = pts[i + 1];
+      return { p: [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], i: i + 1 };
+    }
+    left -= seg[i];
+  }
+  return { p: pts[pts.length - 1], i: pts.length - 1 };
+}
+
 function trajMatchesFilter(item, filter) {
   if (!filter || filter === 'all') return true;
   if (typeof threatFilterMatch === 'function') return threatFilterMatch([item.type, ...item.types], filter);
@@ -858,7 +894,7 @@ class TrajectoryLayer {
   /* ---- Рухомі піктограми: силует летить уздовж лінії курсу від позиції до цілі ---- */
   motionAllowed() {
     return !document.hidden && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-      && !this.map.getContainer().classList.contains('no-zone-pulse');
+      && !this.map.getContainer().classList.contains('no-zone-pulse') && !document.documentElement.classList.contains('eco');
   }
 
   addMover(it, from, to, heading) {
@@ -893,6 +929,31 @@ class TrajectoryLayer {
       }
     }
     this.raf = requestAnimationFrame(n => this.frame(n));
+  }
+
+  /* ---- Плавне переміщення цілей між оновленнями (замість стрибків) ---- */
+  startGlides(list) {
+    this.glides = list;
+    if (!list.length) return;
+    this.leaders.clearLayers();               // виноски перерахуються, коли піктограми долетять
+    const t0 = performance.now();
+    for (const g of list) g.t0 = t0;
+    const step = now => {
+      if (this.glides !== list) return;        // нове оновлення перервало анімацію
+      let left = 0;
+      for (const g of list) {
+        const f = Math.min(1, (now - g.t0) / g.dur);
+        const e = f < 0.5 ? 2 * f * f : 1 - Math.pow(-2 * f + 2, 2) / 2;   // ease-in-out
+        const { p, i } = trajAlong(g.pts, e);
+        g.mk.setLatLng(p);
+        g.passed?.setLatLngs([...g.prefix, ...g.pts.slice(0, i), p]);
+        if (g.course) g.course.setLatLngs([p, g.courseTo]);
+        if (f < 1) left++;
+      }
+      if (left) requestAnimationFrame(step);
+      else { this.glides = []; this.declutter(); }
+    };
+    requestAnimationFrame(step);
   }
 
   syncLoop() {
@@ -937,6 +998,11 @@ class TrajectoryLayer {
 
     const signature = JSON.stringify([offline, filter, this.showZones, Math.floor(now / 60000), items.map(t => [t.id, t.at_ms])]);
     if (signature === this.signature) return this.stats;
+    // де піктограми зараз на екрані (зокрема посеред анімації) — звідти й полетять до нових позицій
+    const prevPos = new Map();
+    for (const [id, mk] of this.markerById || []) { const ll = mk.getLatLng(); prevPos.set(id, { lat: ll.lat, lon: ll.lng }); }
+    const glides = [];
+    const glideOn = this.motionAllowed() && !document.hidden;
     this.markerById = new Map();
     this.signature = signature;
     this.group.clearLayers();
@@ -978,8 +1044,12 @@ class TrajectoryLayer {
 
       // Пройдений шлях: запуск → поточна позиція.
       const route = trajRoute(it);
+      const prev = glideOn && pos === it.current ? prevPos.get(it.id) : null;
+      const moveKm = prev ? trajKm(prev, pos) : 0;
+      const glide = prev && moveKm > 0.3 && moveKm < 400 ? { ...trajMovePath(prev, route, pos), km: moveKm } : null;
+      let passedLine = null, courseLine = null, courseTo = null;
       if (route.length >= 2) {
-        L.polyline(route.map(p => [p.lat, p.lon]),
+        passedLine = L.polyline(glide ? [...glide.prefix, glide.pts[0]] : route.map(p => [p.lat, p.lon]),
           { ...line, weight: 3, opacity: 0.85 * opacity, className: 'traj-passed' }).addTo(this.group);
         for (const p of route.slice(1, -1))   // проміжні повідомлені точки
           L.circleMarker([p.lat, p.lon], { pane: 'trajectoryLines', renderer: this.renderer, interactive: false, radius: 2.5,
@@ -998,8 +1068,9 @@ class TrajectoryLayer {
           to = { ...it.target, lat: from.lat + (it.target.lat - from.lat) * k, lon: from.lon + (it.target.lon - from.lon) * k };
         }
         const strike = it.target.role === 'strike';   // напрямок пусків КАБ з літака — не політ самого літака
-        L.polyline([[from.lat, from.lon], [to.lat, to.lon]],
+        courseLine = L.polyline([[from.lat, from.lon], [to.lat, to.lon]],
           { ...line, weight: strike ? 2 : 2.5, opacity: 0.9 * opacity, className: strike ? 'traj-strike' : 'traj-course' }).addTo(this.group);
+        courseTo = [to.lat, to.lon];
         this.group.addLayer(this.arrowHead(to, heading, v.color, opacity));
         if (opacity > 0.5 && !strike) this.addMover(it, from, to, heading);
       } else if (it.launch && it.current) {
@@ -1007,6 +1078,11 @@ class TrajectoryLayer {
       }
 
       const mk = this.targetMarker(it, pos, heading, offsets[i], opacity, now);
+      if (glide) {
+        mk.setLatLng(glide.pts[0]);
+        glides.push({ mk, pts: glide.pts, prefix: glide.prefix, passed: passedLine, course: from === it.current ? courseLine : null, courseTo,
+          dur: Math.min(3200, 1400 + glide.km * 12) });
+      }
       mk._amBase = offsets[i];
       mk._amItem = it;
       mk._amPri = trajPriority(it, now);
@@ -1029,10 +1105,11 @@ class TrajectoryLayer {
     this.stats = { targets: items.length, launches: sites.length };
     this.itemsById = new Map(items.map(it => [it.id, it]));
     this.declutter();
+    this.startGlides(glides);
     if (this.routeId) this.showRoute(this.routeId, { refresh: true });
     this.syncLoop();
     return this.stats;
   }
 }
 
-if (typeof module !== 'undefined') module.exports = { trajPriority, trajClusters, trajStacks, trajRoute, normalizeTrajectory, groupLaunchSites, trajMatchesFilter, trajAgeOpacity, impactZone, IMPACT_ZONES };
+if (typeof module !== 'undefined') module.exports = { trajMovePath, trajAlong, trajPriority, trajClusters, trajStacks, trajRoute, normalizeTrajectory, groupLaunchSites, trajMatchesFilter, trajAgeOpacity, impactZone, IMPACT_ZONES };

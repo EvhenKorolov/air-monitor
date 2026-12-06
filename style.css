@@ -1626,3 +1626,16 @@ html.cb-mode .ah-track i.is-active{background:repeating-linear-gradient(45deg,#e
 
 /* 9. Економ: без анімацій і розмиття — менше роботи для GPU й батареї */
 html.eco *,html.eco *::before,html.eco *::after{animation:none!important;transition:none!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+
+/* ===== v87: «Поки вас не було», знімок для «Поділитися» ===== */
+.am-away{position:fixed;z-index:5000;left:50%;top:calc(var(--m-top,56px) + 10px);transform:translateX(-50%);width:min(440px,calc(100vw - 20px));
+ display:flex;flex-direction:column;gap:5px;padding:11px 13px 12px;border-radius:14px;font-size:12.5px;line-height:1.4;color:#dbe4ef;
+ background:rgba(11,16,26,.95);border:1px solid rgba(96,165,250,.35);box-shadow:0 14px 40px rgba(0,0,0,.5);animation:am-away-in .25s ease-out;transition:opacity .5s,transform .5s}
+.am-away.is-leaving{opacity:0;transform:translate(-50%,-8px)}
+@keyframes am-away-in{from{opacity:0;transform:translate(-50%,-10px)}to{opacity:1;transform:translateX(-50%)}}
+.am-away-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:2px}
+.am-away-head b{font-size:13px;color:#fff}
+.am-away-close{display:grid;place-items:center;flex:none;width:26px;height:26px;padding:0;border-radius:8px;color:#c7d2e0;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);cursor:pointer}
+.am-away-close svg{display:block}
+.am-share-again{display:flex;align-items:center;gap:10px}
+.am-share-again button{padding:6px 10px;border-radius:9px;font-weight:700;background:#2563eb;border:0;color:#fff;cursor:pointer}

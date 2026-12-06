@@ -17,7 +17,7 @@ const CAPTURE=/[?&]capture=/.test(location.search);
 // вузький екран (телефон, Telegram WebApp): дробовий зум, інакше Україна на старті — дрібна пляма посеред Європи
 const NARROW=!CAPTURE&&Math.min(innerWidth,screen.width||innerWidth)<700;
 const map=window.L?L.map('map',{minZoom:4,maxZoom:12,preferCanvas:false,zoomSnap:NARROW?0.25:1}).fitBounds([[44.3,22],[52.5,40.3]],NARROW?{padding:[0,0]}:{}):null;
-if(map){L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}).addTo(map);
+if(map){L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,crossOrigin:'anonymous',attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}).addTo(map);
 if(window.ResizeObserver)new ResizeObserver(()=>map.invalidateSize()).observe($('map'));else window.addEventListener('resize',()=>map.invalidateSize());}else $('map').textContent='Карта недоступна';
 // color — колір зон і статусів; mapColor — колір цілей/траєкторій; short — підпис на карті
 const TYPES = {
@@ -340,7 +340,7 @@ function render(){
  $('threat-caption').textContent=(s==='active'?lv.hint+' · ':'')+multiLabels+(reasonUnknown?' · Причину не вказано':'')+(!city&&!district&&s==='active'&&a.scope==='district'?' · частина області':'')+(a.scope==='monitor'?' · офіційної тривоги в даних немає, цілі виявлено моніторинговими каналами':'')+previousReason+(city?' · статус міста або ширшої території':'')+(!city&&district&&s!=='unknown'&&a===region?' · за статусом області':'');
  {const adv=$('threat-advice');if(adv){const t=!offline&&s==='active'&&typeof amAdvice==='function'?amAdvice([...activeIcons,...Object.keys(counts||{})]):null;adv.textContent=t?'⚡ '+t:'';adv.hidden=!t;}}
  {const k=city||district||selected();if(!offline&&!replayMode&&!CAPTURE){if(hapticKey===k&&hapticStatus&&hapticStatus!==s){if(s==='active')tgHaptic('warning');else if(hapticStatus==='active'&&s==='ended')tgHaptic('success');}hapticKey=k;hapticStatus=s;}}
- areaInsights?.render(selected());
+ areaInsights?.render({region:selected(),district,city});
  $('live-label').textContent=offline?'НЕАКТУАЛЬНО':archiveAt?'АРХІВ':s==='active'?'LIVE':'СТАТУС';$('mode').textContent=offline?'OFFLINE':archiveAt?'АРХІВ':'ONLINE';
  const ab=$('archive-banner');if(ab){ab.hidden=!archiveAt;if(archiveAt)ab.textContent='⚠ Немає зв’язку з сервером — показано останні відомі дані на '+dateText(archiveAt)+'. Обстановка могла змінитися!';}$('mode').dataset.online=String(!offline);
  $('updated').textContent=(updated?'Зв’язок перевірено: '+dateText(updated):'Немає даних')+(updated&&!backendTracks?' · ⚠ бекенд застарілий: оновіть бота, щоб бачити цілі з каналів':'');
@@ -555,7 +555,9 @@ if(typeof amReadShareParams==='function'&&!CAPTURE){
 if($('share'))$('share').onclick=()=>{
  const c=map?.getCenter(),where=selectedCity()||selectedDistrict()||name(selected());
  const url=amShareUrl(location.href,{region:selected(),district:selectedDistrict(),city:selectedCity(),center:c?[c.lat,c.lng]:null,zoom:map?.getZoom()});
- amShare({url,text:'Air Monitor · '+where+': '+($('status-text')?.textContent||''),tg,toast:amToast});
+ const status=$('status-text')?.textContent||'',lvColor=getComputedStyle($('status-badge')||document.body).color;
+ amShare({url,text:'Air Monitor · '+where+': '+status,tg,toast:amToast,
+  image:map&&typeof amMapImage==='function'?()=>amMapImage(map,{title:where,status,color:lvColor,url}):null});
 };
 if(typeof amOnboarding==='function'&&!CAPTURE)setTimeout(()=>amOnboarding(storage),1500);
 (()=>{const box=$('boom-toggle');if(!box)return;try{box.checked=storage?.getItem('am-boom')!=='0'}catch{}
@@ -640,7 +642,8 @@ const replay=map&&typeof ReplayController==='function'?new ReplayController(API_
 if($('replay-toggle'))$('replay-toggle').onclick=()=>{if(!replay)return;if(replay.active)replay.exit();else{replay.open();if(window.innerWidth<900)$('map')?.scrollIntoView({behavior:'smooth',block:'center'});}};
 const statsPanel=typeof StatsPanel==='function'?new StatsPanel(API_BASE,{types:TYPES,icon:k=>iconNode(k,(TYPES[k]||TYPES.general).label,'am-bar-glyph'),label:name}):null;
 const statusPanel=typeof StatusPanel==='function'?new StatusPanel(API_BASE):null;
-if(typeof AreaInsights==='function'&&!CAPTURE){areaInsights=new AreaInsights(API_BASE,{box:$('area-history'),label:name,types:TYPES});areaInsights.render(selected());}
+if(typeof AreaInsights==='function'&&!CAPTURE){areaInsights=new AreaInsights(API_BASE,{box:$('area-history'),label:name,types:TYPES});areaInsights.render({region:selected(),district:selectedDistrict(),city:selectedCity()});
+ if(typeof amAwaySummary==='function')amAwaySummary({apiBase:API_BASE,storage,label:name,getArea:()=>({region:selected(),district:selectedDistrict(),city:selectedCity()})});}
 if($('stats-toggle'))$('stats-toggle').onclick=()=>statsPanel?.open();
 if($('status-toggle'))$('status-toggle').onclick=()=>statusPanel?.open().then(()=>{const u=statusPanel.data?.notify?.bot_username;if(u&&u!==botUsername){botUsername=u;placesPanel?.render();}});
 // ім'я бота для кнопки «🔔 У бот» — з /api/health (тихо, один раз; повтор через 2 хв при помилці)
@@ -671,6 +674,7 @@ if(typeof amCycle==='function'&&!CAPTURE){
  amHomeScreen(tg,$('home-toggle'),amToast);
  amTelegramBack(tg,[
   {open:()=>Boolean(document.querySelector('.am-onboard')),close:()=>document.querySelector('.am-onboard')?.remove()},
+  {open:()=>Boolean(document.querySelector('.am-away')),close:()=>document.querySelector('.am-away')?.remove()},
   {open:()=>(window.amModals||[]).some(m=>!m.root.hidden),close:()=>(window.amModals||[]).filter(m=>!m.root.hidden).forEach(m=>m.close())},
   {open:()=>{const p=$('lg-panel');return Boolean(p&&!p.hidden)},close:()=>window.amLegend?.toggle()},
   {open:()=>Boolean(replay?.active),close:()=>replay.exit()},

@@ -129,8 +129,31 @@ function amShareUrl(base, { region, district, city, center, zoom }) {
   return base.split(/[?#]/)[0] + '?' + P.toString();
 }
 
-/** Поділитися: системне меню (телефон) → Telegram (WebApp) → копіювання в буфер з підказкою. */
-async function amShare({ url, text, tg, toast }) {
+/** Поділитися: зі знімком карти (системне меню телефона) → системне меню → Telegram (WebApp) → копіювання.
+ * image — async () => Blob PNG (share-image.js) або null. */
+async function amShare({ url, text, tg, toast, image }) {
+  let file = null;
+  if (image && typeof File === 'function') {
+    toast?.('Готуємо знімок карти…', 1500);
+    try { file = new File([await image()], `air-monitor-${new Date().toISOString().slice(0, 16).replace(/[T:]/g, '-')}.jpg`, { type: 'image/jpeg' }); } catch (e) { console.warn('[AIR MONITOR SHARE]', e); }
+  }
+  if (file && navigator.canShare?.({ files: [file] })) {
+    try { await navigator.share({ files: [file], title: 'Air Monitor', text: text + '\n' + url }); return 'shared-image'; }
+    catch (e) {
+      if (e && e.name === 'AbortError') return 'cancelled';
+      // поки малювали знімок, браузер «забув» натискання (Safari) — просимо натиснути ще раз
+      if (e && e.name === 'NotAllowedError') { amShareAgain(file, text, url); return 'ask-again'; }
+    }
+  }
+  if (file && !tg?.initData && !navigator.canShare) {          // комп’ютер: зберегти знімок + скопіювати посилання
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(file); a.download = file.name;
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    try { await navigator.clipboard.writeText(text + '\n' + url); } catch { /* */ }
+    toast?.('Знімок карти збережено, посилання скопійовано', 2600);
+    return 'downloaded';
+  }
   try {
     if (navigator.share && !tg?.initData) { await navigator.share({ title: 'Air Monitor', text, url }); return 'shared'; }
   } catch (e) { if (e && e.name === 'AbortError') return 'cancelled'; }
@@ -141,6 +164,18 @@ async function amShare({ url, text, tg, toast }) {
   try { await navigator.clipboard.writeText(text + '\n' + url); toast?.('Посилання скопійовано'); return 'copied'; } catch { /* */ }
   window.prompt('Скопіюйте посилання:', url);
   return 'prompt';
+}
+
+function amShareAgain(file, text, url) {
+  document.querySelector('.am-share-again')?.remove();
+  const box = document.createElement('div');
+  box.className = 'am-toast am-share-again';
+  box.setAttribute('role', 'status');
+  const b = document.createElement('button'); b.type = 'button'; b.textContent = '📤 Поділитися знімком';
+  b.onclick = async () => { box.remove(); try { await navigator.share({ files: [file], title: 'Air Monitor', text: text + '\n' + url }); } catch { /* */ } };
+  box.append('Знімок готовий ', b);
+  document.body.append(box);
+  setTimeout(() => box.remove(), 12000);
 }
 
 /* ---- 1. Що робити зараз: одна дія під тип загрози ---- */
@@ -234,6 +269,104 @@ function amSpanBars(spans, now, dayMs = 24 * 3600e3) {
   }).filter(Boolean);
 }
 
+/** Ключ журналу тривог бота для вибраної території: область / 'd:район' / 'c:місто'.
+ * alerts — дані /api/stats: якщо бот ще не веде журнал районів і міст, повертаємо область. */
+function amAreaKey(area, label = r => r, alerts = null) {
+  const perArea = !alerts || Object.keys(alerts).some(k => k.includes(':'));
+  if (perArea && area.city) return { key: 'c:' + area.city, title: area.city };
+  if (perArea && area.district) return { key: 'd:' + area.district, title: area.district };
+  return { key: area.region, title: label(area.region) };
+}
+
+/* ---- 2. «Поки вас не було»: коротка зведена після перерви ---- */
+const AM_SEEN_KEY = 'am-last-seen';
+const AM_AWAY_MIN = 60;            // показуємо після перерви від 1 год
+
+function amClock(ms) {
+  return new Date(ms).toLocaleTimeString('uk-UA', { timeZone: 'Europe/Kyiv', hour: '2-digit', minute: '2-digit' });
+}
+
+/** Тривоги території з моменту since: {count, minutes, active, activeFrom, lastEnd} з spans бота. */
+function amAwayAlerts(row, since, now) {
+  const out = { count: 0, minutes: 0, active: false, activeFrom: null, lastEnd: null };
+  for (const [s, e] of row?.spans || []) {
+    const end = e == null ? now : e;
+    if (end <= since) continue;
+    out.count++;
+    out.minutes += (Math.min(now, end) - Math.max(since, s)) / 60000;
+    if (e == null) { out.active = true; out.activeFrom = s; } else if (!out.lastEnd || e > out.lastEnd) out.lastEnd = e;
+  }
+  return out;
+}
+
+/** Текст зведеної (рядки) — окремо від DOM, щоб перевіряти тестами. */
+function amAwayLines(stats, area, since, now, label = r => r) {
+  const { key, title } = amAreaKey(area, label, stats?.alerts);
+  const hasSpans = Object.values(stats?.alerts || {}).some(r => Array.isArray(r?.spans));
+  const lines = [];
+  if (hasSpans) {
+    const a = amAwayAlerts(stats.alerts[key], since, now);
+    const n = a.count, word = n === 1 ? 'тривога' : n >= 2 && n <= 4 ? 'тривоги' : 'тривог';
+    let t = n ? `${title}: ${n} ${word}, разом ${amDurText(a.minutes)}` : `${title}: тривог не було`;
+    if (a.active) t += ` · тривога триває з ${amClock(a.activeFrom)}`;
+    else if (a.lastEnd) t += ` · відбій о ${amClock(a.lastEnd)}`;
+    lines.push(t);
+  }
+  const targets = Object.values(stats?.kinds || {}).reduce((n, v) => n + (v.count || 0), 0);
+  const imp = stats?.impacts || {};
+  if (targets) {
+    const dirs = (stats.directions || []).filter(x => x.region === area.region);
+    lines.push(`По Україні: ${targets} цілей` + (imp.pvo ? `, збито/перехоплено ${imp.pvo}` : '')
+      + (dirs.length ? ` · на вашу область: ${dirs.slice(0, 3).map(x => x.label + ' ' + x.count).join(', ')}` : ''));
+  }
+  return lines;
+}
+
+/** Запам'ятовує, коли карту востаннє бачили, і після перерви показує зведену. getArea() → {region, district, city}. */
+function amAwaySummary({ apiBase, storage, getArea, label, onShow }) {
+  const read = () => { try { return Number(storage?.getItem(AM_SEEN_KEY)) || 0; } catch { return 0; } };
+  const mark = () => { try { storage?.setItem(AM_SEEN_KEY, String(Date.now())); } catch { /* */ } };
+  const check = async since => {
+    const now = Date.now(), gap = now - since;
+    if (!since || gap < AM_AWAY_MIN * 60000) return;
+    const hours = Math.max(1, Math.min(24, Math.ceil(gap / 3600e3)));
+    try {
+      const r = await fetch(apiBase + '/stats?hours=' + hours, { cache: 'no-store' });
+      if (!r.ok) return;
+      const lines = amAwayLines(await r.json(), getArea(), Math.max(since, now - 24 * 3600e3), now, label);
+      if (lines.length) amAwayCard(`Поки вас не було · ${amDurText(Math.min(gap, 24 * 3600e3) / 60000)}${gap > 24 * 3600e3 ? '+' : ''}`, lines, onShow);
+    } catch { /* немає мережі — без зведеної */ }
+  };
+  let hiddenAt = 0;
+  const first = read();
+  setTimeout(() => check(first), 2500);          // дати завантажитись вибору території
+  mark();
+  setInterval(() => { if (!document.hidden) mark(); }, 60000);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { hiddenAt = Date.now(); mark(); }
+    else if (hiddenAt) { const since = hiddenAt; hiddenAt = 0; mark(); check(since); }
+  });
+}
+
+function amAwayCard(title, lines, onShow) {
+  document.querySelector('.am-away')?.remove();
+  const card = document.createElement('section');
+  card.className = 'am-away';
+  card.setAttribute('role', 'status');
+  const head = document.createElement('div'); head.className = 'am-away-head';
+  const h = document.createElement('b'); h.textContent = '👋 ' + title;
+  const x = document.createElement('button'); x.type = 'button'; x.className = 'am-away-close'; x.setAttribute('aria-label', 'Закрити');
+  x.innerHTML = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>';
+  x.onclick = () => card.remove();
+  head.append(h, x);
+  card.append(head);
+  for (const l of lines) { const p = document.createElement('div'); p.textContent = l; card.append(p); }
+  document.body.append(card);
+  setTimeout(() => card.isConnected && card.classList.add('is-leaving'), 40000);
+  setTimeout(() => card.remove(), 40600);
+  onShow?.(card);
+}
+
 class AreaInsights {
   constructor(apiBase, { box, label = r => r, types = {} } = {}) {
     this.url = apiBase + '/stats?hours=168';
@@ -256,12 +389,17 @@ class AreaInsights {
     this.render(this.region);
   }
 
-  render(region) {
-    this.region = region;
+  /** area — {region, district, city} (вибір у меню) або назва області. */
+  render(area) {
+    if (typeof area === 'string') area = { region: area };
+    this.region = area || {};
     const box = this.box, d = this.data;
-    if (!box) return;
-    const row = d?.alerts?.[region];
-    const dirs = (d?.directions || []).filter(x => x && x.label && x.count > 0);
+    if (!box || !area) return;
+    const { key, title } = amAreaKey(area, this.label, d?.alerts);
+    const row = d?.alerts?.[key];
+    const all = (d?.directions || []).filter(x => x && x.label && x.count > 0);
+    const local = all.filter(x => x.region === area.region);
+    const dirs = local.length ? local : all;
     // старий бот (без spans) — смужку не малюємо, щоб не показати «не було» замість «невідомо»
     const hasSpans = Object.values(d?.alerts || {}).some(r => Array.isArray(r?.spans));
     if (!d || (!hasSpans && !row?.count && !dirs.length)) { box.hidden = true; return; }
@@ -270,7 +408,7 @@ class AreaInsights {
     const now = d.to_ms || Date.now();
     if (hasSpans) {
       const head = document.createElement('div'); head.className = 'ah-head';
-      const t = document.createElement('b'); t.textContent = 'Тривоги за добу';
+      const t = document.createElement('b'); t.textContent = 'Тривоги за добу · ' + title;
       head.append(t);
       const bars = amSpanBars(row?.spans, now);
       const total = bars.reduce((n, x) => n + x.width, 0) / 100 * 24 * 60;
@@ -304,12 +442,13 @@ class AreaInsights {
     }
     if (dirs.length) {
       const p = document.createElement('div'); p.className = 'ah-dirs';
-      const b = document.createElement('b'); b.textContent = '🧭 Найчастіше летіли на: ';
+      const b = document.createElement('b');
+      b.textContent = local.length ? '🧭 Цілі на цю область за добу: ' : '🧭 По Україні за добу найчастіше на: ';
       p.append(b, dirs.slice(0, 4).map(x => `${x.label} ${x.count}`).join(' · '));
-      p.title = 'Цілі за добу за останньою відомою точкою призначення (усі області)';
+      p.title = 'Цілі за добу за останньою відомою точкою призначення';
       box.append(p);
     }
   }
 }
 
-if (typeof module !== 'undefined') module.exports = { amNorm, amReadShareParams, amShareUrl, AM_TIPS, amAdvice, amSpanBars, amDurText, amIsNight };
+if (typeof module !== 'undefined') module.exports = { amNorm, amReadShareParams, amShareUrl, AM_TIPS, amAdvice, amSpanBars, amDurText, amIsNight, amAreaKey, amAwayAlerts, amAwayLines };
