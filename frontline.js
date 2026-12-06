@@ -10,6 +10,39 @@ const FRONTLINE_STYLE = {
 };
 const FRONTLINE_CASING = { occupied: { color: '#1e0627', weight: 6, opacity: 0.55, fill: false } };
 
+// DeepStateMap віддає «окуповане» одним мультиполігоном разом з Калінінградом, Абхазією, кордоном з Фінляндією,
+// Курилами… На карті України це лише пурпурні контури на краю екрана — лишаємо частини поруч з Україною.
+const FRONTLINE_AREA = [21, 43.5, 41.5, 53];          // [мін. довгота, мін. широта, макс. довгота, макс. широта]
+
+function frontlineBBox(coords) {
+  const b = [180, 90, -180, -90];
+  (function walk(c) {
+    if (typeof c[0] === 'number') {
+      if (c[0] < b[0]) b[0] = c[0]; if (c[1] < b[1]) b[1] = c[1];
+      if (c[0] > b[2]) b[2] = c[0]; if (c[1] > b[3]) b[3] = c[1];
+    } else c.forEach(walk);
+  })(coords);
+  return b;
+}
+
+function frontlineNear(coords, area = FRONTLINE_AREA) {
+  const b = frontlineBBox(coords);
+  return b[0] <= area[2] && b[2] >= area[0] && b[1] <= area[3] && b[3] >= area[1];
+}
+
+/** Лише частини геометрії поруч з Україною (null — нічого не лишилось). */
+function frontlineClip(geom, area = FRONTLINE_AREA) {
+  if (!geom) return null;
+  if (geom.type === 'MultiPolygon') {
+    const parts = geom.coordinates.filter(p => frontlineNear(p, area));
+    return parts.length ? { type: 'MultiPolygon', coordinates: parts } : null;
+  }
+  if (geom.type === 'Polygon' || geom.type === 'LineString' || geom.type === 'MultiLineString') {
+    return frontlineNear(geom.coordinates, area) ? geom : null;
+  }
+  return geom;
+}
+
 class FrontlineLayer {
   constructor(map, url, opts = {}) {
     this.map = map;
@@ -61,10 +94,13 @@ class FrontlineLayer {
   render() {
     this.group.clearLayers();
     if (!this.visible || !this.data) return;
-    for (const f of this.data.features) {
+    for (let f of this.data.features) {
       const status = f && f.properties && f.properties.status;
       const st = FRONTLINE_STYLE[status];
       if (!st || !f.geometry) continue;
+      const geometry = frontlineClip(f.geometry);
+      if (!geometry) continue;
+      f = { ...f, geometry };
       if (FRONTLINE_CASING[status]) {
         L.geoJSON(f, { pane: 'frontline', renderer: this.renderer, interactive: false,
           style: { ...FRONTLINE_CASING[status], className: 'frontline-casing' } }).addTo(this.group);
@@ -76,3 +112,5 @@ class FrontlineLayer {
     }
   }
 }
+
+if (typeof module !== 'undefined') module.exports = { frontlineClip, frontlineBBox };

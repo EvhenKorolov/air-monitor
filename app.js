@@ -12,7 +12,9 @@ for(const [r] of regions){const o=document.createElement('option');o.value=r;o.t
 let states={}, updated=0, failed=false, busy=false, lastError='';
 /* ?capture=1 — режим запису кадрів для карти-GIF у боті (capture.js): без звуку, геопозиції й живого потоку */
 const CAPTURE=/[?&]capture=/.test(location.search);
-const map=window.L?L.map('map',{minZoom:4,maxZoom:12,preferCanvas:false}).fitBounds([[44.3,22],[52.5,40.3]]):null;
+// вузький екран (телефон, Telegram WebApp): дробовий зум, інакше Україна на старті — дрібна пляма посеред Європи
+const NARROW=!CAPTURE&&Math.min(innerWidth,screen.width||innerWidth)<700;
+const map=window.L?L.map('map',{minZoom:4,maxZoom:12,preferCanvas:false,zoomSnap:NARROW?0.25:1}).fitBounds([[44.3,22],[52.5,40.3]],NARROW?{padding:[0,0]}:{}):null;
 if(map){L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}).addTo(map);
 if(window.ResizeObserver)new ResizeObserver(()=>map.invalidateSize()).observe($('map'));else window.addEventListener('resize',()=>map.invalidateSize());}else $('map').textContent='Карта недоступна';
 // color — колір зон і статусів; mapColor — колір цілей/траєкторій; short — підпис на карті
@@ -274,6 +276,8 @@ function renderAreaCounts(counts,offline,where){
  const total=rows.reduce((n,t)=>n+counts[t],0);
  head.textContent='Цілі: '+where+' · всього '+total;box.append(head);
  const list=document.createElement('div');list.className='threat-counts-list';
+ // на телефоні заголовок схований — коротка позначка, чого стосуються числа («Запорізька:»)
+ const wh=document.createElement('span');wh.className='threat-counts-where';wh.textContent=String(where).replace(/\s+область$/,'')+':';wh.title=head.textContent;list.append(wh);
  for(const t of rows){const v=TYPES[t]||TYPES.general,chip=document.createElement('span');chip.className='threat-count-chip';chip.style.setProperty('--chip-color',v.mapColor||v.color);chip.title=v.label;
   chip.append(iconNode(v.icon,v.label,'threat-count-glyph'));const n=document.createElement('b');n.textContent=counts[t];const l=document.createElement('span');l.textContent=v.short||v.label;chip.append(n,l);
   chip.setAttribute('role','button');chip.tabIndex=0;chip.title=v.label+' — показати на карті'+(counts[t]>1?' (повторний клік — наступна)':'');

@@ -1052,6 +1052,12 @@ body.m-layout{padding:0;height:100dvh;overflow:hidden;overscroll-behavior:none}
 .m-peek > .header .status{flex-wrap:nowrap;min-width:0}
 .m-peek > .header .title{font-size:14px;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .m-peek > .header .badge{flex:none;font-size:10px;padding:5px 8px}
+/* довга назва («Тривога в частині області · Жовтий рівень») стискається з трикрапкою, а не виштовхує значок за край */
+.m-peek > .header{min-width:0;max-width:100%}
+.m-peek > .header .status{flex:1 1 auto}
+.m-peek > .header .status > *{min-width:0}
+.threat-counts-where{display:none}
+.m-peek .threat-counts-where{display:inline-flex;align-items:center;flex:none;font-size:11px;font-weight:700;color:#94a3b8;padding-right:2px}
 .m-peek .threat-counts{margin:0;padding:6px 8px;border-radius:12px}
 .m-peek .threat-counts-head{display:none}
 .m-peek .threat-counts-list{display:flex;flex-wrap:nowrap;overflow-x:auto;gap:6px;touch-action:pan-x;scrollbar-width:none}
