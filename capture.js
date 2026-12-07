@@ -20,7 +20,7 @@
   const api = window.amCapture = { get status() { return state.status; }, get error() { return state.error; }, count, show, cardSize: null };
   document.body.classList.add('is-capture');
   // режим «картка тривоги» (&card=<base64url JSON>): карта вписана в картку з описом — для повідомлень у чат
-  let card = null;
+  let card = null, cardClock = null;
   try {
     const raw = P.get('card');
     if (raw) {
@@ -68,19 +68,22 @@
       glyph.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4.5 6v5.5c0 4.6 3.1 8.2 7.5 9.5 4.4-1.3 7.5-4.9 7.5-9.5V6Z"/><path d="m8.5 12 2.5 2.5 4.5-5"/></svg>';
       glyph = glyph.firstChild;
     }
-    const rows = end ? [
+    // started_ms немає — картка «загроза поруч» без оголошеної тривоги: рядка з часом початку не показуємо
+    const rows = end && !c.started_ms ? [
+      [['clock', 'відбій о ' + clock(c.ended_ms || Date.now())]],
+    ] : end ? [
       [['clock', `${clock(c.started_ms)} – ${clock(c.ended_ms)}`], ['timer', 'тривалість ' + dur((c.ended_ms || Date.now()) - c.started_ms)]],
-    ] : [
+    ] : c.started_ms ? [
       [['clock', 'оголошено ' + clock(c.started_ms)], ['timer', dur(Date.now() - c.started_ms)]],
-    ];
+    ] : [];
     if (c.reason) rows.push(['info', c.reason]);
     rows.push(['radio', 'за повідомленнями моніторингових каналів · станом на ' + clock(c.updated_ms || Date.now())]);
     const tip = glassTip({
       color, glyph,
       title: c.city || '',
-      sub: end ? 'Відбій повітряної тривоги' : 'Повітряна тривога · ' + levelText,
+      sub: c.sub || (end ? 'Відбій повітряної тривоги' : 'Повітряна тривога · ' + levelText),
       rows,
-      note: end ? 'Загрозу знято. Будьте уважні — тривога може повторитися.' : 'Прямуйте в укриття.',
+      note: c.note || (end ? 'Загрозу знято. Будьте уважні — тривога може повторитися.' : 'Прямуйте в укриття.'),
       quote: c.quote || '',
     });
     tip.classList.add('cc-gt');
@@ -99,6 +102,12 @@
     const rowsBox = tip.querySelector('.gt-rows');
     if (chips.children.length) (rowsBox ? rowsBox.after(chips) : tip.append(chips));
     const frame = el('div', 'cc-map');
+    // анімована картка (frames > 1): час кадру й шкала поверх карти
+    if (count > 1) {
+      cardClock = el('div', 'cc-clock');
+      cardClock.innerHTML = '<b></b><i class="cc-bar"><i></i></i><span>зараз</span>';
+      frame.append(cardClock);
+    }
     const quote = tip.querySelector('.gt-quote');
     tip.insertBefore(frame, tip.querySelector('.gt-note') || quote || null);
     const root = el('div', 'cc-card leaflet-tooltip glass-tip');
@@ -179,6 +188,11 @@
     replay?.onFrame({ t, trajectories: tracks, impacts, regions: f.regions || {} });
     timeEl.textContent = fmt(t);
     barEl.style.width = (state.times.length > 1 ? (i / (state.times.length - 1)) * 100 : 100) + '%';
+    if (cardClock) {
+      cardClock.hidden = state.times.length < 2;
+      cardClock.querySelector('b').textContent = fmt(t);
+      cardClock.querySelector('.cc-bar > i').style.width = barEl.style.width;
+    }
     return new Promise(res => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(res, 120))));
   }
 

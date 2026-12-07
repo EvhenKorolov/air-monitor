@@ -893,6 +893,7 @@ class TrajectoryLayer {
 
   /* ---- Рухомі піктограми: силует летить уздовж лінії курсу від позиції до цілі ---- */
   motionAllowed() {
+    if (typeof CAPTURE !== 'undefined' && CAPTURE) return false;   // запис кадрів для бота: кадри вже інтерпольовані
     return !document.hidden && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
       && !this.map.getContainer().classList.contains('no-zone-pulse') && !document.documentElement.classList.contains('eco');
   }
