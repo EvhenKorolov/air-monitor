@@ -17,7 +17,7 @@ const CAPTURE=/[?&]capture=/.test(location.search);
 // вузький екран (телефон, Telegram WebApp): дробовий зум, інакше Україна на старті — дрібна пляма посеред Європи
 const NARROW=!CAPTURE&&Math.min(innerWidth,screen.width||innerWidth)<700;
 const map=window.L?L.map('map',{minZoom:4,maxZoom:12,preferCanvas:false,zoomSnap:NARROW?0.25:1}).fitBounds([[44.3,22],[52.5,40.3]],NARROW?{padding:[0,0]}:{}):null;
-if(map){L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,crossOrigin:'anonymous',attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}).addTo(map);
+if(map){amPauseWhileMoving(map);amTileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,crossOrigin:'anonymous',attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}).addTo(map);
 if(window.ResizeObserver)new ResizeObserver(()=>map.invalidateSize()).observe($('map'));else window.addEventListener('resize',()=>map.invalidateSize());}else $('map').textContent='Карта недоступна';
 // color — колір зон і статусів; mapColor — колір цілей/траєкторій; short — підпис на карті
 const TYPES = {

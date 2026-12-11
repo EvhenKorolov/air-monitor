@@ -63,7 +63,8 @@ async function amMapImage(map, { title = '', status = '', color = '#ff3b3b', url
   const filter = pane ? getComputedStyle(pane).filter : 'none';
   const native = 'filter' in tc && filter && filter !== 'none';
   if (native) tc.filter = filter;
-  for (const img of box.querySelectorAll('.leaflet-tile-pane img.leaflet-tile-loaded')) {
+  // тайли — <img> або <canvas> (perf.js: фільтр теми вже «вшитий», тоді фільтр панелі — none)
+  for (const img of box.querySelectorAll('.leaflet-tile-pane .leaflet-tile-loaded')) {
     const r = img.getBoundingClientRect();
     if (r.right < R.left || r.left > R.right || r.bottom < R.top || r.top > R.bottom) continue;
     try { tc.drawImage(img, r.left - R.left, r.top - R.top, r.width, r.height); } catch { /* */ }

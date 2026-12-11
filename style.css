@@ -382,7 +382,7 @@ html,body{min-height:100%;background:#0b1019}body{padding:calc(12px + var(--safe
 .map-info span{flex:1 1 180px}.map-info button{font-size:10px;padding:6px 8px;border-radius:8px;white-space:nowrap}.map-info button[hidden]{display:none}
 .mapwrap{display:flex;flex-direction:column}#map{flex:1 1 auto;min-height:340px}
 .leaflet-overlay-pane path,.leaflet-oblastAreas-pane path,.leaflet-districtAreas-pane path{transition:fill .25s,stroke .25s,fill-opacity .25s;stroke-linejoin:round}
-.civil-zone-active{animation:civil-zone-pulse 3.2s ease-in-out infinite}
+.civil-zone-active{fill-opacity:.2;stroke-opacity:.9}
 .civil-zone-active.civil-zone-ballistic{animation-duration:2s}
 @keyframes civil-zone-pulse{0%,100%{fill-opacity:.14;stroke-opacity:.8}50%{fill-opacity:.26;stroke-opacity:1}}
 .no-zone-pulse .civil-zone-active{animation:none;filter:none}
@@ -550,7 +550,7 @@ body{padding-bottom:calc(var(--sheet-peek) + var(--sheet-bottom) + 24px)}
 .trajectory-filter-select{background:#0f1726;color:#f8fafc;border:1px solid rgba(148,163,184,.28);border-radius:8px;padding:4px 8px;font-size:12px}
 
 /* Лінії: суцільна — пройдений шлях, пунктир — курс (рух пунктиру показує напрямок) */
-.traj-course{stroke-dasharray:9 7;animation:traj-flow 1.2s linear infinite}
+.traj-course{stroke-dasharray:9 7}
 @keyframes traj-flow{to{stroke-dashoffset:-32}}
 
 .traj-arrow-wrap,.launch-site-wrap,.target-badge-wrap{background:none;border:0}
@@ -637,7 +637,7 @@ body{padding-bottom:calc(var(--sheet-peek) + var(--sheet-bottom) + 24px)}
 .swatch-impact{width:16px;height:16px;flex:0 0 auto;border-radius:50%;border:1.5px dashed #c084fc;background:radial-gradient(circle,#c084fc66 0 38%,#c084fc14 40%)}
 .zone-toggle input{accent-color:#c084fc;margin:0}
 .impact-note{margin:8px 0 0;font-size:10.5px;line-height:1.35;color:#94a3b8}
-.impact-outer{animation:impact-spin 6s linear infinite}
+.impact-outer{}
 .impact-ballistic.impact-core,.impact-cruise.impact-core,.impact-missile.impact-core{animation:impact-pulse 1.6s ease-in-out infinite}
 @keyframes impact-spin{to{stroke-dashoffset:-48}}
 @keyframes impact-pulse{0%,100%{fill-opacity:.12}50%{fill-opacity:.3}}
@@ -650,9 +650,9 @@ body{padding-bottom:calc(var(--sheet-peek) + var(--sheet-bottom) + 24px)}
 .impact{position:relative;display:block;width:var(--impact-size,40px);height:var(--impact-size,40px);color:var(--impact-color,#ff8a1f)}
 .impact-burst{position:absolute;inset:0;display:block;filter:drop-shadow(0 0 4px var(--impact-color)) drop-shadow(0 0 10px #ff3b1f88);animation:boom-flicker 1.1s ease-in-out infinite}
 .impact-burst svg{width:100%;height:100%;display:block;overflow:visible}
-.ib-outer{fill:var(--impact-color);stroke:#3a0b00;stroke-width:1;transform-origin:20px 20px;animation:boom-spin 9s linear infinite}
-.ib-inner{fill:#ffd43b;transform-origin:20px 20px;animation:boom-spin 6s linear infinite reverse}
-.ib-core{fill:#fff8e1;animation:boom-core 1.1s ease-in-out infinite}
+.ib-outer{fill:var(--impact-color);stroke:#3a0b00;stroke-width:1}
+.ib-inner{fill:#ffd43b}
+.ib-core{fill:#fff8e1}
 .ib-debris{stroke:#ffd43b;stroke-width:1.6;stroke-linecap:round;fill:none;opacity:.85}
 .ib-shield{fill:#38bdf8;fill-opacity:.85;stroke:#082f49;stroke-width:1}
 .impact-pvo .ib-inner,.impact-pvo .ib-outer{fill:#93c5fd}
@@ -742,7 +742,7 @@ body{padding-bottom:calc(var(--sheet-peek) + var(--sheet-bottom) + 24px)}
 @supports not ((backdrop-filter:blur(2px)) or (-webkit-backdrop-filter:blur(2px))){.leaflet-tooltip.glass-tip{background:rgba(15,23,38,.94)}}
 
 /* ===== v32: авіація противника ===== */
-.traj-strike{stroke-dasharray:2 7;animation:traj-flow 1.6s linear infinite}
+.traj-strike{stroke-dasharray:2 7}
 .target-badge.anim-tac_avia .air-icon svg,.target-badge.anim-mig31 .air-icon svg,.target-badge.anim-strat_avia .air-icon svg{animation:g-thrust 1s ease-in-out infinite alternate}
 .target-badge.anim-tac_avia,.target-badge.anim-mig31,.target-badge.anim-strat_avia{border-width:2px;box-shadow:0 0 0 3px rgba(11,16,25,.75),0 0 14px color-mix(in srgb,var(--marker-color) 55%,transparent)}
 .target-badge.is-inferred{border-style:dashed}
@@ -1646,3 +1646,13 @@ html.eco *,html.eco *::before,html.eco *::after{animation:none!important;transit
 .am-away-close svg{display:block}
 .am-share-again{display:flex;align-items:center;gap:10px}
 .am-share-again button{padding:6px 10px;border-radius:9px;font-weight:700;background:#2563eb;border:0;color:#fff;cursor:pointer}
+
+/* ---- v89 швидкодія карти (perf.js) ---- */
+/* анімації всередині SVG (контури зон, лінії траєкторій, піктограми вибухів) змушують браузер
+   перемальовувати весь шар на кожному кадрі — на карті лише анімації HTML-піктограм */
+.leaflet-pane svg path,.leaflet-pane svg circle,.leaflet-pane svg g{animation:none!important}
+.leaflet-container.am-moving *{animation-play-state:paused!important}
+html.am-baked .leaflet-container .leaflet-tile-pane{filter:none!important}
+html.am-lite *{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+html.am-lite :is(#ru-toggle,#power-map-toggle,#legend-map-toggle,.lg-map-toggle,#replay-bar,.leaflet-bar a,.leaflet-control-attribution){background-color:rgba(15,23,38,.9)}
+html.am-lite .glass-tip,html.am-lite .leaflet-tooltip{background-color:rgba(16,22,32,.96)}
