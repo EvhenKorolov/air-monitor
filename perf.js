@@ -17,12 +17,19 @@
   if (forced === '1' || (forced !== '0' && (!apple || weak))) root.classList.add('am-lite');
 })();
 
-/** true, якщо canvas уміє CSS-фільтри (Chrome, Edge, Firefox, Android). */
+/** true, якщо canvas справді застосовує CSS-фільтри (Chrome, Edge, Firefox). Перевіряємо пікселем: у Safari
+ *  (iPhone) такої властивості немає, але присвоєне значення «запам'ятовується» на об'єкті — карта лишалась світлою. */
 const AM_CANVAS_FILTER = (() => {
   try {
-    const c = document.createElement('canvas').getContext('2d');
+    const cv = document.createElement('canvas');
+    cv.width = cv.height = 1;
+    const c = cv.getContext('2d');
+    if (!('filter' in c)) return false;
     c.filter = 'invert(1)';
-    return c.filter === 'invert(1)';
+    c.fillStyle = '#fff';
+    c.fillRect(0, 0, 1, 1);
+    const px = c.getImageData(0, 0, 1, 1).data;
+    return px[3] === 255 && px[0] < 40;
   } catch { return false; }
 })();
 
