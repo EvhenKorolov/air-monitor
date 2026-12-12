@@ -35,6 +35,14 @@ const IMPACT_SVG = {
 
 // Зенітна ракета (носом угору), для анімації пострілу ППО
 const SAM_SVG = `<svg viewBox="0 0 16 24" aria-hidden="true"><path d="M8 1c1.4 1.3 2 3 2 4.8V17H6V5.8C6 4 6.6 2.3 8 1Z" fill="#dcfce7" stroke="#14532d" stroke-width=".8"/><path d="M6 13.5 3.4 17.2v1.4L6 17.4M10 13.5l2.6 3.7v1.4L10 17.4M6 7.4 4.8 9.2M10 7.4l1.2 1.8" fill="none" stroke="#22c55e" stroke-width="1.2" stroke-linecap="round"/><path d="M6.8 17.4 8 23l1.2-5.6Z" fill="#fde047"/></svg>`;
+// Мі-8, вид згори (носом угору): фюзеляж, підвісні баки, хвостова балка. Гвинт — окремий шар, що крутиться
+const HELI_SVG = `<svg viewBox="0 0 60 100" aria-hidden="true"><g stroke="#10150c" stroke-width="1" stroke-linejoin="round"><path d="M27.6 56h4.8L31.6 91h-3.2Z" fill="#6b7350"/><path d="M21 82.5h18l-1.5 4.2h-15Z" fill="#59613f"/><path d="M29 86h2l.6 10h-3.2Z" fill="#59613f"/><path d="M33.4 90v9" stroke="#c9cfae" stroke-width="1.3" stroke-linecap="round"/><rect x="17.6" y="34" width="5.6" height="20" rx="2.6" fill="#59613f"/><rect x="36.8" y="34" width="5.6" height="20" rx="2.6" fill="#59613f"/><path d="M30 8c5.4 0 8 4.6 8 10.500V48c0 6-3 11.500-8 11.500S22 54 22 48V18.500C22 12.600 24.600 8 30 8Z" fill="#7d8660"/></g><path d="M22.500 27c4-2 7 1 8.500 4s-2 6-4.500 5.500-3 3-4 2.500ZM37.500 41c-4-.5-6.500 2-6 5s4 3.500 3.500 7.500c1.800-2 2.500-4 2.500-6Z" fill="#454d31"/><path d="M24 17.500C24.200 12.500 26.500 10 30 10s5.800 2.500 6 7.500l-3.200 2h-5.600Z" fill="#8fd3ee" stroke="#10150c" stroke-width=".8"/><path d="M30 10v9.500" stroke="#10150c" stroke-width=".8"/><rect x="25.600" y="25" width="3.700" height="10" rx="1.600" fill="#3a4129"/><rect x="30.700" y="25" width="3.700" height="10" rx="1.600" fill="#3a4129"/><path d="M28.100 66h3.800l-.1 3h-3.600Z" fill="#38bdf8"/><path d="M28.200 69h3.600l-.1 3h-3.400Z" fill="#fde047"/></svg>`;
+const ROTOR_SVG = `<svg viewBox="0 0 80 80" aria-hidden="true"><circle cx="40" cy="40" r="38" fill="#e5e7eb" fill-opacity=".07" stroke="#e5e7eb" stroke-opacity=".22" stroke-width=".8"/><g stroke="#e8ecd8" stroke-opacity=".5" stroke-width="1.8" stroke-linecap="round"><path d="M40 40V2.500M40 40 75.700 28.400M40 40 62 70.300M40 40 18 70.300M40 40 4.300 28.400"/></g><circle cx="40" cy="40" r="3.600" fill="#1c2114" stroke="#c9cfae"/></svg>`;
+// сектори вогню бортових стрільців — праворуч і ліворуч
+const SECTOR_SVG = `<svg viewBox="0 0 150 150" aria-hidden="true"><g fill="#f59e0b" fill-opacity=".17" stroke="#fbbf24" stroke-opacity=".55" stroke-width="1"><path d="M84 68 131.700 30.700A72 72 0 0 1 131.700 119.300L84 82A11 11 0 0 0 84 68Z"/><path d="M66 68 18.300 30.700A72 72 0 0 0 18.300 119.300L66 82A11 11 0 0 1 66 68Z"/></g></svg>`;
+const HELI_TYPES = new Set(['drone', 'jet_uav', 'recon', 'molniya']);   // по «Шахедах» і літакових БпЛА; ракети й КАБ — зенітна ракета
+const HELI_MAX = 5;                                          // одночасно на карті, щоб не захаращувати
+const HELI_LOOP_MS = 9000;
 const PVO_LINK_MS = 15 * 60 * 1000;   // постріли малюємо лише для свіжих повідомлень про ППО
 const PVO_REACH_KM = 50;
 
@@ -42,6 +50,34 @@ function geoKm(a, b) {
   const r = Math.PI / 180, dLat = (b.lat - a.lat) * r, dLon = (b.lon - a.lon) * r;
   const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(dLon / 2) ** 2;
   return 12742 * Math.asin(Math.sqrt(h));
+}
+
+/** Ціль, по якій працює ППО: збита — сама подія, інакше найближча активна в межах PVO_REACH_KM. */
+function pvoGoal(it, targets, types = {}) {
+  if (it.intercept) return { lat: it.lat, lon: it.lon, type: it.cause, label: (types[it.cause] || {}).label || 'ціль', next: it.toward };
+  let goal = null, best = Infinity;
+  for (const t of targets) {
+    const d = geoKm(it, t);
+    if (d < best && d <= PVO_REACH_KM) { best = d; goal = t; }
+  }
+  return goal;
+}
+
+/** Біля яких подій ППО малювати Мі-8: найсвіжіші, лише по дронах над Україною, по одному на ціль → Map(подія → ціль). */
+function pickHelis(items, targets, types, now) {
+  const out = new Map(), seen = new Set();
+  const fresh = items.filter(it => it.kind === 'pvo' && !it.ru && now - it.updated_ms <= PVO_LINK_MS)
+    .sort((a, b) => b.updated_ms - a.updated_ms);
+  for (const it of fresh) {
+    if (out.size >= HELI_MAX) break;
+    const goal = pvoGoal(it, targets, types);
+    if (!goal || !HELI_TYPES.has(goal.type)) continue;
+    const key = goal.lat.toFixed(2) + ',' + goal.lon.toFixed(2);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.set(it, goal);
+  }
+  return out;
 }
 
 function impactClean(raw, validType) {
@@ -148,6 +184,7 @@ class ImpactLayer {
     const g = document.createElement('span');
     g.className = 'gt-burst';
     g.innerHTML = (IMPACT_SVG[it.kind] || IMPACT_SVG.burst);
+    const heli = it.heli ? 'Гвинтокрил на карті умовний: чим саме працювала ППО, у повідомленні не вказано' : '';
     const note = it.precision === 'channel' ? 'Місце не названо — показано місто каналу'
       : it.precision === 'region' ? 'Названо лише область — точне місце невідоме' : '';
     const cause = it.kind === 'power' || it.kind === 'power_sched' ? '' : it.ru ? (it.cause === 'missile' ? 'ракетний удар' : 'атака БпЛА')
@@ -161,7 +198,7 @@ class ImpactLayer {
         [['clock', 'перше о ' + trajClock(it.at_ms)], ['timer', this.ageText(it.updated_ms, now)]],
         ['radio', `${it.reports} повідомл.` + (it.sources.length ? ' · ' + it.sources.slice(0, 3).map(s => '@' + s).join(' ') : '')],
       ],
-      note: note || (it.ru ? 'Над Росією · за повідомленнями каналів' : ''), quote: it.snippet ? '«' + it.snippet + '»' : ''
+      note: [note, heli].filter(Boolean).join('. ') || (it.ru ? 'Над Росією · за повідомленнями каналів' : ''), quote: it.snippet ? '«' + it.snippet + '»' : ''
     });
   }
 
@@ -250,18 +287,34 @@ class ImpactLayer {
       .filter(p => Number.isFinite(p.lat) && p.role !== 'launch');
   }
 
+  /* ---- Мі-8 поруч із дроном: сектори вогню й черги. Лише ілюстрація — реальних гвинтокрилів у даних немає.
+     Уся сцена — один маркер, рухається CSS-анімацією transform/opacity (без requestAnimationFrame). ---- */
+  addHeli(it, goal, now) {
+    let deg = -50;                                           // курс невідомий — умовно на північний захід
+    if (goal.next && geoKm(goal, goal.next) > 1) {
+      const a = this.map.project([goal.lat, goal.lon], 0), b = this.map.project([goal.next.lat, goal.next.lon], 0);
+      deg = Math.atan2(b.y - a.y, b.x - a.x) * 180 / Math.PI + 90;
+    }
+    const scene = document.createElement('span');
+    scene.className = 'heli-scene' + (it.intercept ? ' is-pass' : ' is-escort');
+    scene.style.setProperty('--course', deg.toFixed(1) + 'deg');
+    // летить з протилежного від піктограми «ППО» боку, щоб не ховатися під нею (у збитої цілі підпис знизу — летить згори)
+    const g = this.map.project([goal.lat, goal.lon], 0), e = this.map.project([it.lat, it.lon], 0), dy = it.intercept ? 1 : e.y - g.y, rad = deg * Math.PI / 180;
+    if ((e.x - g.x) * Math.cos(rad) + dy * Math.sin(rad) < 0) scene.style.setProperty('--side', '-1');
+    // фаза від годинника: після перемальовування шару рух продовжується, а не починається спочатку
+    scene.style.setProperty('--phase', -(now % (HELI_LOOP_MS * 2)) + 'ms');
+    scene.innerHTML = '<span class="heli-unit"><span class="heli-sector">' + SECTOR_SVG + '</span><span class="heli-fire"><i></i></span>'
+      + '<span class="heli-body">' + HELI_SVG + '</span><span class="heli-rotor">' + ROTOR_SVG + '</span></span>'
+      + (it.intercept ? '<span class="heli-hit"></span>' : '');
+    this.group.addLayer(L.marker([goal.lat, goal.lon], {
+      pane: 'impactMarkers', interactive: false, keyboard: false, zIndexOffset: -400,
+      icon: L.divIcon({ className: 'heli-wrap', html: scene, iconSize: [0, 0], iconAnchor: [0, 0] })
+    }));
+  }
+
   /* ---- Постріли ППО: зелений пунктир від позиції ППО до цілі + ракета, що летить по ньому ---- */
-  addShot(it, targets, now) {
+  addShot(it, goal, now) {
     if (now - it.updated_ms > PVO_LINK_MS) return;
-    let goal = null, best = Infinity;
-    if (it.intercept) {
-      goal = { lat: it.lat, lon: it.lon, label: (this.types[it.cause] || {}).label || 'ціль', next: it.toward };
-      best = 0;
-    }
-    for (const t of (it.intercept ? [] : targets)) {
-      const d = geoKm(it, t);
-      if (d < best && d <= PVO_REACH_KM) { best = d; goal = t; }
-    }
     // ціль поряд не відома — стріляємо в точку вибуху в повітрі
     const to = goal ? { lat: goal.lat, lon: goal.lon } : { lat: it.lat, lon: it.lon };
     // Позиція ППО умовна (~18 км від цілі): назустріч цілі з боку, куди вона летить,
@@ -348,7 +401,9 @@ class ImpactLayer {
     this.group.clearLayers();
     this.labels = [];
     this.shots = [];
+    const helis = pickHelis(items, goals, this.types, now);
     for (const it of items) {
+      it.heli = helis.has(it);
       if (it.precision !== 'place' && it.kind !== 'power_sched') {
         // місце неточне — показуємо коло невизначеності
         L.circle([it.lat, it.lon], {
@@ -357,7 +412,8 @@ class ImpactLayer {
         }).addTo(this.group);
       }
       this.group.addLayer(this.marker(it, now));
-      if (it.kind === 'pvo') this.addShot(it, goals, now);
+      if (it.heli) this.addHeli(it, helis.get(it), now);
+      else if (it.kind === 'pvo') this.addShot(it, pvoGoal(it, goals, this.types), now);
     }
     this.declutterLabels();
     this.syncLoop();
@@ -365,4 +421,4 @@ class ImpactLayer {
   }
 }
 
-if (typeof module !== 'undefined') module.exports = { impactClean, impactLabelPriority, IMPACT_KINDS, geoKm };
+if (typeof module !== 'undefined') module.exports = { pvoGoal, pickHelis, impactClean, impactLabelPriority, IMPACT_KINDS, geoKm };

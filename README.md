@@ -38,7 +38,7 @@ Shahed (ШАХЕД), реактивний БпЛА (РЕАКТ), «Молнія�
 ## Перевірка
 
 ```
-node test-trajectories.cjs && node test-boundaries.cjs && node test-geolocation.cjs \
+node test-trajectories.cjs && node test-impacts.cjs && node test-boundaries.cjs && node test-geolocation.cjs \
   && node test-cities.cjs && node test-selected-status.cjs && node test-area-reasons.cjs
 ```
 Бот: `python -m unittest tests.test_track_parser -v`

@@ -1656,3 +1656,35 @@ html.am-baked .leaflet-container .leaflet-tile-pane{filter:none!important}
 html.am-lite *{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
 html.am-lite :is(#ru-toggle,#power-map-toggle,#legend-map-toggle,.lg-map-toggle,#replay-bar,.leaflet-bar a,.leaflet-control-attribution){background-color:rgba(15,23,38,.9)}
 html.am-lite .glass-tip,html.am-lite .leaflet-tooltip{background-color:rgba(16,22,32,.96)}
+
+/* v90: Мі-8 поруч із дроном, по якому працює ППО (impacts.js addHeli). Анімуються лише transform/opacity HTML-елементів */
+.heli-wrap{background:none;border:0;pointer-events:none}
+.heli-scene{position:absolute;left:0;top:0;width:0;height:0;transform:rotate(var(--course,0deg)) scale(var(--heli-k,1.15)) scaleX(var(--side,1))}
+.heli-unit,.heli-unit>span,.heli-hit{position:absolute;display:block;pointer-events:none}
+.heli-unit{left:-60px;top:0;width:0;height:0}
+.heli-unit svg{display:block;width:100%;height:100%;overflow:visible}
+.heli-sector{left:-75px;top:-75px;width:150px;height:150px}
+.heli-body{left:-27px;top:-36px;width:54px;height:90px;filter:drop-shadow(0 3px 3px rgba(0,0,0,.65))}
+.heli-rotor{left:-32px;top:-32px;width:64px;height:64px;animation:heli-rotor .9s linear infinite}
+.heli-fire{left:15px;top:-2px;width:42px;height:5px;overflow:hidden;opacity:0;transform-origin:-15px 2px}
+.heli-fire i{position:absolute;left:-28px;top:1px;width:84px;height:3px;border-radius:2px;background:repeating-linear-gradient(90deg,#fff7c2 0 7px,#fb923c 7px 9px,transparent 9px 14px);animation:heli-tracer .16s linear infinite}
+.heli-hit{left:-24px;top:-24px;width:48px;height:48px;border-radius:50%;opacity:0;background:radial-gradient(circle,#fffbe0 0 14%,#fdba74 32%,rgba(249,115,22,.55) 52%,transparent 72%)}
+/* супровід активної цілі: тримається збоку, трохи маневрує */
+.heli-scene.is-escort .heli-unit{animation:heli-escort 9s ease-in-out infinite;animation-delay:var(--phase)}
+.heli-scene.is-escort .heli-fire{animation:heli-burst 4.5s linear infinite;animation-delay:var(--phase)}
+/* збита ціль: проліт повз точку, черга, спалах */
+.heli-scene.is-pass .heli-unit{animation:heli-pass 9s linear infinite;animation-delay:var(--phase)}
+.heli-scene.is-pass .heli-fire{animation:heli-pass-fire 9s linear infinite;animation-delay:var(--phase)}
+.heli-scene.is-pass .heli-hit{animation:heli-hit 9s linear infinite;animation-delay:var(--phase)}
+@keyframes heli-rotor{to{transform:rotate(360deg)}}
+@keyframes heli-tracer{to{transform:translateX(14px)}}
+@keyframes heli-escort{0%,100%{transform:translate3d(0,14px,0) rotate(5deg)}50%{transform:translate3d(-8px,-16px,0) rotate(-5deg)}}
+@keyframes heli-burst{0%,12%,30%,42%,100%{opacity:0}13%,29%,43%,52%{opacity:1}53%{opacity:0}}
+@keyframes heli-pass{0%{transform:translate3d(-14px,110px,0) rotate(8deg);opacity:0}12%{opacity:1}50%{transform:translate3d(0,0,0) rotate(0)}88%{opacity:1}100%{transform:translate3d(-14px,-110px,0) rotate(-8deg);opacity:0}}
+@keyframes heli-pass-fire{0%,39%{opacity:0;transform:rotate(-22deg)}40%{opacity:1;transform:rotate(-21deg)}56%{opacity:1;transform:rotate(11deg)}57%,100%{opacity:0;transform:rotate(12deg)}}
+@keyframes heli-hit{0%,52%{opacity:0;transform:scale(.3)}56%{opacity:1;transform:scale(1.1)}68%,100%{opacity:0;transform:scale(1.7)}}
+@media(max-width:767px){.heli-scene{--heli-k:.95}}
+.traj-compact .heli-scene{--heli-k:.55}
+.traj-compact .heli-sector,.traj-compact .heli-fire{display:none}
+.no-zone-pulse .heli-scene *{animation:none!important}
+@media(prefers-reduced-motion:reduce){.heli-scene *{animation:none!important}}
